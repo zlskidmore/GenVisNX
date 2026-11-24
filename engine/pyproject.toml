@@ -1,0 +1,32 @@
+# ─────────────────────────────────────────────────────────────────
+# pyproject.toml: the Python equivalent of an R package DESCRIPTION file.
+# It names the package, its dependencies, and the command-line tool.
+# `uv sync` reads this and builds the .venv folder.
+# ─────────────────────────────────────────────────────────────────
+
+[project]
+name = "genvisnx"
+version = "0.1.0"
+description = "GenVisNX engine: VCF to Parquet to genomic summaries"
+requires-python = ">=3.12"
+dependencies = [
+    "polars>=1.30",   # data frames (your data.table)
+    "cyvcf2>=0.31",   # VCF reader (wraps htslib)
+]
+
+# After step 1.9 you can run:  uv run genvisnx path/to/file.vcf.gz data/processed
+[project.scripts]
+genvisnx = "genvisnx.cli:main"
+
+# Packages only needed while developing (like Suggests: in R)
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

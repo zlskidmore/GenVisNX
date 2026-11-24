@@ -1,0 +1,27 @@
+# ── Patient / private data: NEVER commit ───────────────────────
+data/*
+!data/README.md
+*.vcf
+*.vcf.gz
+*.vcf.gz.tbi
+*.bcf
+*.parquet
+# ...except the tiny synthetic test VCF
+!engine/tests/data/*.vcf
+
+# ── Python ─────────────────────────────────────────────────────
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# ── JS (later) ─────────────────────────────────────────────────
+node_modules/
+.svelte-kit/
+dist/
+
+# ── OS / editor ────────────────────────────────────────────────
+.DS_Store
+.vscode/
+.idea/
