@@ -1,0 +1,297 @@
+"""
+═══════════════════════════════════════════════════════════════════
+ make_demo.py · A synthetic cohort for the copy-number portal
+═══════════════════════════════════════════════════════════════════
+
+ WHAT IT MAKES
+   Fake copy-number calls for a 500-sample cohort, from two fake
+   "callers", then the cohort recurrence the page draws:
+
+     web/cn-portal/data/demo/manifest.json            who, which callers, N
+     web/cn-portal/data/demo/recurrence/cnvkit.json   gain/loss counts
+     web/cn-portal/data/demo/recurrence/dragen.json
+
+   NOTHING here is real data. The events are planted so the plot
+   has a story to find (see PLANTED below).
+
+ WHY IT'S PLAIN PYTHON (no Polars)
+   It runs with the python3 already on your Mac, so you can view the
+   page before `uv` is set up:
+
+       python3 web/cn-portal/demo/make_demo.py
+
+   The real, tested version of the counting lives in the engine
+   (branch cn/exact-recurrence). This file does the same steps in the
+   simplest possible way, and checks itself by brute force at the end.
+
+ THE COUNTING, IN FOUR STEPS (same as the plan, §2)
+   1. keep calls that count (passed filter, gain or loss)
+   2. per sample + chromosome + direction: merge overlapping calls
+   3. +1 at each start, −1 at each end
+   4. sort positions, running total → count over [pos, next_pos)
+      Every position where something starts or ends is kept, even if
+      the count doesn't change there (so the samples inside any
+      interval never change).
+
+ COORDINATES: zero-based, half-open [start, end), like the engine.
+═══════════════════════════════════════════════════════════════════
+"""
+
+import json
+import random
+from collections import defaultdict
+from pathlib import Path
+
+# ─────────────────────────────────────────────────────────────────
+#  Settings
+# ─────────────────────────────────────────────────────────────────
+SEED = 42                 # same seed → same "random" cohort every time
+N_SAMPLES = 500
+OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "demo"
+
+MB = 1_000_000
+
+# GRCh38 chromosome lengths (bp), in plotting order
+CHROM_LENGTHS = {
+    "chr1": 248956422, "chr2": 242193529, "chr3": 198295559, "chr4": 190214555,
+    "chr5": 181538259, "chr6": 170805979, "chr7": 159345973, "chr8": 145138636,
+    "chr9": 138394717, "chr10": 133797422, "chr11": 135086622, "chr12": 133275309,
+    "chr13": 114364328, "chr14": 107043718, "chr15": 101991189, "chr16": 90338345,
+    "chr17": 83257441, "chr18": 80373285, "chr19": 58617616, "chr20": 64444167,
+    "chr21": 46709983, "chr22": 50818468, "chrX": 156040895, "chrY": 57227415,
+}
+
+# Rough centromere positions (Mb), so "arm-level" events look plausible
+CENTROMERE_MB = {
+    "chr1": 123.4, "chr7": 60.1, "chr8": 45.2, "chr9": 43.0,
+    "chr10": 39.8, "chr13": 17.7, "chr17": 24.7,
+}
+
+# ─────────────────────────────────────────────────────────────────
+#  PLANTED: the recurrent events the plot should reveal
+#
+#   (direction, chrom, start_mb, end_mb, fraction of samples, jitter_mb)
+#   jitter_mb lets each sample's breakpoints wander, so a peak is made
+#   of many slightly different calls, as it would be in real data.
+# ─────────────────────────────────────────────────────────────────
+PLANTED = [
+    ("gain", "chr8",  45.2, 145.1, 0.40,  4.0),   # 8q gain
+    ("loss", "chr17",  0.0,  24.7, 0.33,  2.0),   # 17p loss
+    ("gain", "chr7",   0.0, 159.3, 0.22,  0.0),   # whole chr7 gain
+    ("gain", "chr1", 123.4, 248.9, 0.24,  3.0),   # 1q gain
+    ("loss", "chr13", 17.7,  90.0, 0.18, 10.0),   # 13q loss, varied ends
+    ("loss", "chr10",  0.0, 133.7, 0.14,  0.0),   # whole chr10 loss
+]
+
+# Focal events: a short shared core, each sample's call extends a
+# random amount past it (some broad, some tight).
+#   (direction, chrom, core_start_mb, core_end_mb, fraction)
+FOCAL = [
+    ("loss", "chr9",  21.90, 22.00, 0.20),        # 9p21 (CDKN2A region)
+    ("loss", "chr7", 140.20, 140.60, 0.18),       # 7q focal loss (the brief's example)
+    ("gain", "chr12", 68.80, 69.40, 0.08),        # 12q15 amplification
+]
+
+
+# ═════════════════════════════════════════════════════════════════
+#  1. Make one caller's calls
+# ═════════════════════════════════════════════════════════════════
+def clamp(chrom, pos):
+    return max(0, min(CHROM_LENGTHS[chrom], int(pos)))
+
+
+def make_truth(rng):
+    """The 'true' events in each sample, before any caller sees them."""
+    truth = defaultdict(list)              # sample_id → [(dir, chrom, start, end)]
+    samples = [f"S{i:03d}" for i in range(1, N_SAMPLES + 1)]
+
+    for sample in samples:
+        # ── a. ~3% of samples are completely quiet (no events) ──
+        if rng.random() < 0.03:
+            continue
+
+        # ── b. planted arm / chromosome events ─────────────────
+        for direction, chrom, s_mb, e_mb, frac, jitter in PLANTED:
+            if rng.random() < frac:
+                start = clamp(chrom, (s_mb + rng.uniform(-jitter, jitter)) * MB) if s_mb > 0 else 0
+                end = clamp(chrom, (e_mb + rng.uniform(-jitter, jitter)) * MB)
+                truth[sample].append((direction, chrom, start, end))
+
+        # ── c. focal events with varied extent ─────────────────
+        for direction, chrom, core_s, core_e, frac in FOCAL:
+            if rng.random() < frac:
+                # most calls are tight; some are broad (log-uniform spread)
+                left = 10 ** rng.uniform(-1.3, 1.3) * MB
+                right = 10 ** rng.uniform(-1.3, 1.3) * MB
+                truth[sample].append((direction, chrom,
+                                      clamp(chrom, core_s * MB - left),
+                                      clamp(chrom, core_e * MB + right)))
+
+        # ── d. random "passenger" events anywhere ──────────────
+        for _ in range(rng.randint(2, 12)):
+            chrom = rng.choice(list(CHROM_LENGTHS)[:23])          # skip chrY
+            length = 10 ** rng.uniform(5, 7.7)                    # 100 kb – 50 Mb
+            start = rng.uniform(0, CHROM_LENGTHS[chrom] - length)
+            truth[sample].append((rng.choice(["gain", "loss"]), chrom,
+                                  clamp(chrom, start), clamp(chrom, start + length)))
+    return samples, truth
+
+
+def caller_view(rng, samples, truth, n_failed, miss_rate, jitter_kb, filtered_rate):
+    """What one caller reports: some samples fail, some events are missed,
+    breakpoints move a little, and some calls are filtered."""
+    failed = set(rng.sample(samples, n_failed))
+    calls = []
+    for sample in samples:
+        if sample in failed:
+            continue
+        for direction, chrom, start, end in truth.get(sample, []):
+            if rng.random() < miss_rate:
+                continue
+            j = jitter_kb * 1000
+            s = clamp(chrom, start + rng.uniform(-j, j))
+            e = clamp(chrom, end + rng.uniform(-j, j))
+            if e <= s:
+                continue
+            flt = "lowQual" if rng.random() < filtered_rate else "PASS"
+            calls.append({"sample_id": sample, "chrom": chrom, "start": s, "end": e,
+                          "direction": direction, "filter": flt})
+    profiled = [s for s in samples if s not in failed]
+    return profiled, sorted(failed), calls
+
+
+# ═════════════════════════════════════════════════════════════════
+#  2. Count: union per sample, then sweep
+# ═════════════════════════════════════════════════════════════════
+def union_intervals(intervals):
+    """[(10,40), (29,35), (60,70)] → [(10,40), (60,70)]   (overlaps merged)"""
+    merged = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:          # overlaps (or touches) the last one
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [tuple(m) for m in merged]
+
+
+def recurrence(calls):
+    """chrom → {start:[], end:[], gain:[], loss:[]} with every boundary kept."""
+    # ── 1. only calls that count ────────────────────────────────
+    counted = [c for c in calls if c["filter"] == "PASS" and c["direction"] in ("gain", "loss")]
+
+    # ── 2. union per (sample, chrom, direction) ─────────────────
+    groups = defaultdict(list)
+    for c in counted:
+        groups[(c["sample_id"], c["chrom"], c["direction"])].append((c["start"], c["end"]))
+
+    # ── 3. +1 / −1 events, per chromosome ───────────────────────
+    deltas = defaultdict(lambda: defaultdict(lambda: [0, 0]))   # chrom → pos → [Δgain, Δloss]
+    for (sample, chrom, direction), intervals in groups.items():
+        k = 0 if direction == "gain" else 1
+        for start, end in union_intervals(intervals):
+            deltas[chrom][start][k] += 1
+            deltas[chrom][end][k] -= 1        # a net 0 still creates the boundary
+
+    # ── 4. sorted running totals ────────────────────────────────
+    out = {}
+    for chrom in CHROM_LENGTHS:
+        if chrom not in deltas:
+            continue
+        positions = sorted(deltas[chrom])
+        cols = {"start": [], "end": [], "gain": [], "loss": []}
+        gain = loss = 0
+        for pos, next_pos in zip(positions, positions[1:]):
+            gain += deltas[chrom][pos][0]
+            loss += deltas[chrom][pos][1]
+            if gain == 0 and loss == 0:
+                continue                       # nothing here; the page treats gaps as 0
+            cols["start"].append(pos)
+            cols["end"].append(next_pos)
+            cols["gain"].append(gain)
+            cols["loss"].append(loss)
+        out[chrom] = cols
+    return out, groups
+
+
+# ═════════════════════════════════════════════════════════════════
+#  3. Self-check: sweep vs brute force at random positions
+# ═════════════════════════════════════════════════════════════════
+def brute_force(groups, chrom, pos, direction):
+    """Distinct samples with a counted call covering pos. Slow but obviously right."""
+    return {sample for (sample, c, d), ivs in groups.items()
+            if c == chrom and d == direction and any(s <= pos < e for s, e in ivs)}
+
+
+def lookup(cols, pos, key):
+    for s, e, n in zip(cols["start"], cols["end"], cols[key]):
+        if s <= pos < e:
+            return n
+    return 0
+
+
+def self_check(rng, rec, groups, n_checks=300):
+    chroms = list(rec)
+    for _ in range(n_checks):
+        chrom = rng.choice(chroms)
+        cols = rec[chrom]
+        # half the time test exactly at a boundary (where off-by-one bugs live)
+        pos = rng.choice(cols["start"]) if rng.random() < 0.5 else rng.randrange(CHROM_LENGTHS[chrom])
+        for direction in ("gain", "loss"):
+            expected = len(brute_force(groups, chrom, pos, direction))
+            got = lookup(cols, pos, direction)
+            assert got == expected, f"{chrom}:{pos} {direction}: sweep={got} brute={expected}"
+
+
+# ═════════════════════════════════════════════════════════════════
+#  4. Write the files the page reads
+# ═════════════════════════════════════════════════════════════════
+def main():
+    rng = random.Random(SEED)
+    samples, truth = make_truth(rng)
+
+    callers = [
+        # id,      label,     failed, miss, jitter_kb, filtered
+        ("cnvkit", "CNVkit",       6, 0.05,  50, 0.04),
+        ("dragen", "DRAGEN",      21, 0.10, 150, 0.08),
+    ]
+
+    offset = 0
+    chromosomes = []
+    for chrom, length in CHROM_LENGTHS.items():
+        chromosomes.append({"chrom": chrom, "length": length, "offset": offset})
+        offset += length
+
+    manifest = {
+        "cohort": "Synthetic demo cohort",
+        "synthetic": True,
+        "assembly": "GRCh38",
+        "coordinates": "zero-based, half-open [start, end)",
+        "chromosomes": chromosomes,
+        "callers": [],
+    }
+
+    (OUT_DIR / "recurrence").mkdir(parents=True, exist_ok=True)
+    for caller_id, label, n_failed, miss, jitter_kb, filtered in callers:
+        profiled, failed, calls = caller_view(rng, samples, truth, n_failed, miss, jitter_kb, filtered)
+        rec, groups = recurrence(calls)
+        self_check(rng, rec, groups)
+
+        path = OUT_DIR / "recurrence" / f"{caller_id}.json"
+        path.write_text(json.dumps({"caller": caller_id, "n_profiled": len(profiled),
+                                    "chromosomes": rec}, separators=(",", ":")))
+        manifest["callers"].append({
+            "id": caller_id, "label": label,
+            "n_profiled": len(profiled), "n_failed": len(failed),
+            "n_calls": len(calls),
+            "recurrence": f"recurrence/{caller_id}.json",
+        })
+        n_intervals = sum(len(c["start"]) for c in rec.values())
+        print(f"{label:7s} {len(profiled)} profiled, {len(calls)} calls, "
+              f"{n_intervals} intervals → {path.name} ({path.stat().st_size // 1024} KB)  ✓ self-check")
+
+    (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    print(f"wrote {OUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()

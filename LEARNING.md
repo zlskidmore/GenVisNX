@@ -77,8 +77,10 @@ git switch main && git merge --no-ff cn/records   # accept it
 | Branch | Review guide | Status |
 |---|---|---|
 | `cn/records` | [docs/branches/01-cn-records.md](docs/branches/01-cn-records.md) | ready for review |
-| `cn/exact-recurrence` | – | next |
-| `cn/cnvkit-reader` | – | next (independent of the one above) |
+| `web/cn-portal-genome` | [docs/branches/02-cn-portal-genome.md](docs/branches/02-cn-portal-genome.md) | ready for review (built on `cn/records`) |
+| `web/cn-portal-linked` | – | next: click a peak → samples → log2 evidence |
+| `cn/exact-recurrence` | – | later: real counts from the engine |
+| `cn/cnvkit-reader` | – | later |
 
 Keep branches small: one view or one input format each. If a review
 grows past about an hour, ask Claude to split the branch.

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Copy-number portal (cohort recurrence)
+
+ Serve the web/ folder and open /cn-portal/:
+     python3 -m http.server 8000 --directory web
+     → http://localhost:8000/cn-portal/
+
+ Your own cohort:  /cn-portal/?data=data/<name>/manifest.json
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copy-number recurrence · GenVisNX</title>
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Colour tokens
+          Every colour on the page comes from here. The plot uses the
+          same variables through CSS classes, so dark mode needs no JS.
+       ═════════════════════════════════════════════════════════════ */
+    :root {
+      --surface: #ffffff;
+      --surface-2: #f6f6f4;        /* chromosome bands, table stripes */
+      --ink: #1d1d1b;              /* main text */
+      --ink-2: #5f5f5a;            /* secondary text */
+      --ink-3: #8c8c86;            /* axis text */
+      --rule: #e4e4df;             /* gridlines, borders */
+      --gain: #ec4647;             /* gains: red, above zero */
+      --loss: #257de0;             /* losses: blue, below zero */
+      --focus: #1d1d1b;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #191919;
+        --surface-2: #222220;
+        --ink: #ececea;
+        --ink-2: #a9a9a3;
+        --ink-3: #7d7d78;
+        --rule: #33332f;
+        --gain: #eb6263;
+        --loss: #338ced;
+        --focus: #ececea;
+      }
+    }
+
+    /* ═════════════════════════════════════════════════════════════
+       2. Page layout
+       ═════════════════════════════════════════════════════════════ */
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
+    h1 { font-size: 22px; margin: 0 0 2px; }
+    .subtitle { color: var(--ink-2); margin: 0 0 18px; }
+    .badge {
+      display: inline-block; margin-left: 6px; padding: 0 7px;
+      border: 1px solid var(--rule); border-radius: 10px;
+      font-size: 12px; color: var(--ink-2); vertical-align: 2px;
+    }
+    .muted { color: var(--ink-2); }
+    [hidden] { display: none !important; }
+
+    /* ── Controls: one row above the chart ───────────────────── */
+    .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
+    .controls label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
+    select, button {
+      font: inherit; font-size: 14px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      padding: 4px 10px; cursor: pointer;
+    }
+    button:hover, select:hover { border-color: var(--ink-3); }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    .legend { display: flex; gap: 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
+    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+    .swatch.gain { background: var(--gain); }
+    .swatch.loss { background: var(--loss); }
+
+    .headline { font-size: 17px; margin: 4px 0 2px; }
+    .gain-text { color: var(--ink); border-bottom: 2px solid var(--gain); }
+    .loss-text { color: var(--ink); border-bottom: 2px solid var(--loss); }
+    .hint { font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+    .note { font-size: 13px; color: var(--ink-2); max-width: 80ch; }
+    .error { color: var(--gain); font-weight: 600; }
+
+    /* ═════════════════════════════════════════════════════════════
+       3. The plot (SVG drawn by recurrence-plot.js)
+       ═════════════════════════════════════════════════════════════ */
+    #chart { position: relative; width: 100%; user-select: none; }
+    svg.recurrence { display: block; font-size: 12px; }
+
+    .bands rect { fill: var(--surface-2); }
+    .grid line { stroke: var(--rule); }
+    .zero { stroke: var(--ink-3); }
+    .gain path { fill: var(--gain); shape-rendering: crispEdges; }
+    .loss path { fill: var(--loss); shape-rendering: crispEdges; }
+
+    .axis path, .axis line { stroke: var(--rule); }
+    .axis text, .chrom-label { fill: var(--ink-3); }
+    .chrom-label { text-anchor: middle; }
+    .axis-title { fill: var(--ink-2); text-anchor: end; }
+    .dir-labels text { fill: var(--ink-2); font-weight: 600; }
+
+    .hover-line { stroke: var(--ink); stroke-dasharray: 2 3; pointer-events: none; }
+    .overlay { fill: transparent; }
+    .overlay.clickable { cursor: pointer; }
+    .overlay.pannable { cursor: grab; }
+    .overlay.pannable:active { cursor: grabbing; }
+
+    /* ── Tooltip ──────────────────────────────────────────────── */
+    #tooltip {
+      position: absolute; pointer-events: none; z-index: 2;
+      min-width: 220px; max-width: 300px; padding: 8px 10px;
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+      box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+      font-size: 13px;
+    }
+    #tooltip .title { font-weight: 600; margin-bottom: 4px; }
+    #tooltip .row { white-space: nowrap; }
+    #tooltip .extent { margin: 0 0 4px 15px; font-size: 12px; }
+    #tooltip .hint { margin: 6px 0 0; font-size: 12px; white-space: normal; }
+
+    /* ═════════════════════════════════════════════════════════════
+       4. Table (the same numbers, readable without the chart)
+       ═════════════════════════════════════════════════════════════ */
+    details { margin-top: 22px; }
+    summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+    table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    caption { text-align: left; color: var(--ink-2); padding-bottom: 6px; }
+    th, td { padding: 3px 12px 3px 0; text-align: left; }
+    thead th { color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--rule); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover, tbody tr.active { background: var(--surface-2); }
+  </style>
+</head>
+
+<body>
+<main>
+  <!-- ── Title ──────────────────────────────────────────────── -->
+  <h1>Copy-number recurrence</h1>
+  <p class="subtitle">
+    <span id="cohort-name">Loading…</span>
+    <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
+  </p>
+
+  <!-- ── Controls ───────────────────────────────────────────── -->
+  <div class="controls">
+    <label id="caller-field" hidden>Caller <select id="caller"></select></label>
+    <label>View <select id="view"></select></label>
+    <button id="back" hidden>← Whole genome</button>
+    <button id="reset-zoom" hidden>Reset zoom</button>
+    <div class="legend" aria-hidden="true">
+      <span><span class="swatch gain"></span>Gain</span>
+      <span><span class="swatch loss"></span>Loss</span>
+    </div>
+  </div>
+
+  <!-- ── The story, then the chart ──────────────────────────── -->
+  <p id="headline" class="headline"></p>
+  <p id="hint" class="hint"></p>
+  <p id="error" class="error" hidden></p>
+
+  <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome">
+    <div id="tooltip" hidden></div>
+  </div>
+
+  <p id="denominator" class="note"></p>
+
+  <!-- ── Table view ─────────────────────────────────────────── -->
+  <details>
+    <summary>Show as a table</summary>
+    <table id="peaks">
+      <caption></caption>
+      <thead>
+        <tr><th>Chromosome</th><th>Peak gain</th><th>where</th><th>Peak loss</th><th>where</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </details>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

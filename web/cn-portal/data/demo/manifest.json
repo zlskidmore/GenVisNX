@@ -1,0 +1,146 @@
+{
+ "cohort": "Synthetic demo cohort",
+ "synthetic": true,
+ "assembly": "GRCh38",
+ "coordinates": "zero-based, half-open [start, end)",
+ "chromosomes": [
+  {
+   "chrom": "chr1",
+   "length": 248956422,
+   "offset": 0
+  },
+  {
+   "chrom": "chr2",
+   "length": 242193529,
+   "offset": 248956422
+  },
+  {
+   "chrom": "chr3",
+   "length": 198295559,
+   "offset": 491149951
+  },
+  {
+   "chrom": "chr4",
+   "length": 190214555,
+   "offset": 689445510
+  },
+  {
+   "chrom": "chr5",
+   "length": 181538259,
+   "offset": 879660065
+  },
+  {
+   "chrom": "chr6",
+   "length": 170805979,
+   "offset": 1061198324
+  },
+  {
+   "chrom": "chr7",
+   "length": 159345973,
+   "offset": 1232004303
+  },
+  {
+   "chrom": "chr8",
+   "length": 145138636,
+   "offset": 1391350276
+  },
+  {
+   "chrom": "chr9",
+   "length": 138394717,
+   "offset": 1536488912
+  },
+  {
+   "chrom": "chr10",
+   "length": 133797422,
+   "offset": 1674883629
+  },
+  {
+   "chrom": "chr11",
+   "length": 135086622,
+   "offset": 1808681051
+  },
+  {
+   "chrom": "chr12",
+   "length": 133275309,
+   "offset": 1943767673
+  },
+  {
+   "chrom": "chr13",
+   "length": 114364328,
+   "offset": 2077042982
+  },
+  {
+   "chrom": "chr14",
+   "length": 107043718,
+   "offset": 2191407310
+  },
+  {
+   "chrom": "chr15",
+   "length": 101991189,
+   "offset": 2298451028
+  },
+  {
+   "chrom": "chr16",
+   "length": 90338345,
+   "offset": 2400442217
+  },
+  {
+   "chrom": "chr17",
+   "length": 83257441,
+   "offset": 2490780562
+  },
+  {
+   "chrom": "chr18",
+   "length": 80373285,
+   "offset": 2574038003
+  },
+  {
+   "chrom": "chr19",
+   "length": 58617616,
+   "offset": 2654411288
+  },
+  {
+   "chrom": "chr20",
+   "length": 64444167,
+   "offset": 2713028904
+  },
+  {
+   "chrom": "chr21",
+   "length": 46709983,
+   "offset": 2777473071
+  },
+  {
+   "chrom": "chr22",
+   "length": 50818468,
+   "offset": 2824183054
+  },
+  {
+   "chrom": "chrX",
+   "length": 156040895,
+   "offset": 2875001522
+  },
+  {
+   "chrom": "chrY",
+   "length": 57227415,
+   "offset": 3031042417
+  }
+ ],
+ "callers": [
+  {
+   "id": "cnvkit",
+   "label": "CNVkit",
+   "n_profiled": 494,
+   "n_failed": 6,
+   "n_calls": 4067,
+   "recurrence": "recurrence/cnvkit.json"
+  },
+  {
+   "id": "dragen",
+   "label": "DRAGEN",
+   "n_profiled": 479,
+   "n_failed": 21,
+   "n_calls": 3691,
+   "recurrence": "recurrence/dragen.json"
+  }
+ ]
+}

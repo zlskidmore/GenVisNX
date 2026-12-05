@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Tells Node that js/*.js are ES modules, so `node --test web/cn-portal/test/` can import them. Nothing to install."
+}

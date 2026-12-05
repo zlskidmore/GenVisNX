@@ -275,6 +275,12 @@ the bundle. To get a demo you can open without setup, commit a **reduced** bundl
 
 Branches 2 and 3 are independent and can be reviewed in either order.
 
+**Order changed (2026-12-04):** you asked to see the views first and adjust them, using
+test data. The web branches now come first: `web/cn-portal-genome` (done, using the
+synthetic cohort from `web/cn-portal/demo/make_demo.py`) and then `web/cn-portal-linked`.
+The engine branches (2–4) follow and replace the demo files with tested output in the
+same JSON shape, so the page shouldn't need to change.
+
 ---
 
 ## 8. Assumptions that need representative files
