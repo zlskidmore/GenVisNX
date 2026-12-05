@@ -1,0 +1,23 @@
+// ---------------------------------------------
+// basic typography
+// (moved from app.css unchanged, apart from the colours noted)
+// ---------------------------------------------
+
+/* ═════════════════════════════════════════════════════════════════
+   Base text
+   ═════════════════════════════════════════════════════════════════ */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── titles and links: the two places the brand colours show ── */
+h1, h2 { color: var(--heading); }
+
+a { color: var(--link); }
+a:hover { color: var(--link-hover); }

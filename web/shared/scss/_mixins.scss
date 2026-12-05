@@ -1,0 +1,83 @@
+// ---------------------------------------------
+// Mixins for dual theme
+//
+// Same idea as the website's light-theme / dark-theme mixins, with
+// one difference worth knowing:
+//
+//   website   → each mixin colours ELEMENTS directly
+//               (.sidebar { background-color: $Cream_Linen })
+//   GenVisNX  → each mixin fills CSS custom properties ("tokens")
+//               (--surface-2: #{$Cream_Linen})
+//
+// Why the extra step? GenVisNX draws its plots with D3 in the
+// browser, and every page's own <style> (cn-portal, mutation ...)
+// already says `fill: var(--ink-3)` and so on. A CSS custom property
+// still exists in the browser, so it can change when the OS switches
+// to dark mode; a Sass $variable is gone once the file is compiled.
+// So: Sass picks the colours, CSS custom properties carry them.
+//
+// The #{ } around each Sass variable is "interpolation": it writes
+// the variable's value into the CSS as plain text. Custom properties
+// need it; ordinary properties like `color:` do not.
+//
+// The roles, and where you will see each one:
+//   --surface     page background
+//   --surface-2   sidebar, bands, chip backgrounds
+//   --ink         main text
+//   --ink-2       secondary text (counts, notes)
+//   --ink-3       faint text: axis labels, the × on a pill
+//   --rule        gridlines and borders
+//   --accent      the app's name, the current page's bar in the sidebar
+//   --heading     page titles (h1, h2)
+//   --link        links, and --link-hover under the mouse
+//   --focus       the keyboard focus ring
+//   --gain/--loss copy-number data (see _variables.scss)
+// ---------------------------------------------
+
+
+// ---------------------------------------------
+// Light Mode: parchment paper, iron ink, violet titles
+// ---------------------------------------------
+@mixin light-theme {
+  --surface:    #{$Ivory_Mist};
+  --surface-2:  #{$Cream_Linen};
+  --ink:        #{$Forged_Iron};
+  --ink-2:      #{$Smoked_Pewter};
+  --ink-3:      #{$Ancient_Parchment};
+  --rule:       #{$Aged_Parchment};
+
+  --accent:     #{$obsidian-violet};
+  --heading:    #{$obsidian-violet};
+  // The website's link colour (Polished_Brass) is too faint to read
+  // on ivory, so links use the website's HOVER colour instead.
+  --link:       #{$Dark_Copper};
+  --link-hover: #{$obsidian-violet};
+  --focus:      #{$obsidian-violet};
+
+  --gain:       #{$gain-light};
+  --loss:       #{$loss-light};
+}
+
+
+// ---------------------------------------------
+// Dark Mode: gunmetal and charcoal, brass titles
+// ---------------------------------------------
+@mixin dark-theme {
+  --surface:    #{$dim-gray};
+  --surface-2:  #{$charcoal-matte};
+  --ink:        #{$off-white};
+  --ink-2:      #{$Light_Chrome};
+  --ink-3:      #{$Titanium};
+  --rule:       #{$Smoked_Pewter};
+
+  --accent:     #{$oxidized-brass};
+  --heading:    #{$oxidized-brass};
+  --link:       #{$Polished_Brass};
+  // Dark_Copper (the website's hover) is hard to read on gunmetal,
+  // so the lighter Soft_Copper takes its place here.
+  --link-hover: #{$Soft_Copper};
+  --focus:      #{$oxidized-brass};
+
+  --gain:       #{$gain-dark};
+  --loss:       #{$loss-dark};
+}

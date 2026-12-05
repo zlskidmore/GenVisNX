@@ -1,72 +1,124 @@
-/* ═════════════════════════════════════════════════════════════════
-   app.css · What every GenVisNX page shares
-   ═════════════════════════════════════════════════════════════════
+@charset "UTF-8";
+/*! ═════════════════════════════════════════════════════════════════
+    app.css · What every GenVisNX page shares
 
-   1. Colour tokens (light + dark)
-   2. Base text
-   3. The page frame: sidebar on the left, the page on the right
-   4. The sidebar itself
-   5. The "Filtered view" banner (shared/cohort-banner.js)
-   6. Narrow screens
-   7. A numeric filter: histogram + two-handle slider (shared/range-filter.js)
-   8. The filter strip on module pages (shared/filter-strip.js)
-   9. The pin icon (shared/pins.js)
+    GENERATED FILE: do not edit app.css by hand.
+    Edit the Sass in web/shared/scss/, then rebuild from the repo root:
 
-   Each page keeps its OWN styles for its own content (in its
-   index.html). Only what must look the same everywhere lives here.
-   Load this file BEFORE the page's own <style>, so a page can
-   override anything here if it needs to.
-   ═════════════════════════════════════════════════════════════════ */
+      sass --no-source-map --silence-deprecation=import web/shared/scss/app.scss web/shared/app.css
 
-
-/* ═════════════════════════════════════════════════════════════════
-   1. Colour tokens
-      Every colour in the app comes from here. Plots use the same
-      variables through CSS classes, so dark mode needs no JS.
-   ═════════════════════════════════════════════════════════════════ */
+    Each page keeps its OWN styles for its own content (in its
+    index.html). Only what must look the same everywhere lives here.
+    Load this file BEFORE the page's own <style>, so a page can
+    override anything here if it needs to.
+    ═════════════════════════════════════════════════════════════════ */
+/* ── light is the default ──────────────────────────────────── */
 :root {
-  --surface: #ffffff;
-  --surface-2: #f6f6f4;        /* bands, table stripes, the sidebar */
-  --ink: #1d1d1b;              /* main text */
-  --ink-2: #5f5f5a;            /* secondary text */
-  --ink-3: #8c8c86;            /* axis text */
-  --rule: #e4e4df;             /* gridlines, borders */
-  --gain: #ec4647;             /* copy-number gains: red, above zero */
-  --loss: #257de0;             /* copy-number losses: blue, below zero */
-  --focus: #1d1d1b;
-  color-scheme: light dark;
+  --surface: #FDFBF4;
+  --surface-2: #FAF3E0;
+  --ink: #2F2F2F;
+  --ink-2: #5A4D41;
+  --ink-3: #967256;
+  --rule: #EAD7B7;
+  --accent: #4b2948;
+  --heading: #4b2948;
+  --link: #A0522D;
+  --link-hover: #4b2948;
+  --focus: #4b2948;
+  --gain: #ec4647;
+  --loss: #257de0;
+  color-scheme: light dark; /* native controls (scrollbars ...) follow too */
 }
+
+/* ── the OS asks for dark ──────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #191919;
-    --surface-2: #222220;
-    --ink: #ececea;
-    --ink-2: #a9a9a3;
-    --ink-3: #7d7d78;
-    --rule: #33332f;
+  :root:not([data-theme=light]) {
+    --surface: #2e3138;
+    --surface-2: #1a1d23;
+    --ink: #f4f1ed;
+    --ink-2: #D3D3D3;
+    --ink-3: #A1A1A1;
+    --rule: #5A4D41;
+    --accent: #c0a26f;
+    --heading: #c0a26f;
+    --link: #D1B272;
+    --link-hover: #DA8A67;
+    --focus: #c0a26f;
     --gain: #eb6263;
     --loss: #338ced;
-    --focus: #ececea;
   }
 }
+/* ── the page forces one or the other ──────────────────────── */
+:root[data-theme=dark] {
+  --surface: #2e3138;
+  --surface-2: #1a1d23;
+  --ink: #f4f1ed;
+  --ink-2: #D3D3D3;
+  --ink-3: #A1A1A1;
+  --rule: #5A4D41;
+  --accent: #c0a26f;
+  --heading: #c0a26f;
+  --link: #D1B272;
+  --link-hover: #DA8A67;
+  --focus: #c0a26f;
+  --gain: #eb6263;
+  --loss: #338ced;
+}
 
+:root[data-theme=light] {
+  --surface: #FDFBF4;
+  --surface-2: #FAF3E0;
+  --ink: #2F2F2F;
+  --ink-2: #5A4D41;
+  --ink-3: #967256;
+  --rule: #EAD7B7;
+  --accent: #4b2948;
+  --heading: #4b2948;
+  --link: #A0522D;
+  --link-hover: #4b2948;
+  --focus: #4b2948;
+  --gain: #ec4647;
+  --loss: #257de0;
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   2. Base text
+   Base text
    ═════════════════════════════════════════════════════════════════ */
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-[hidden] { display: none !important; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── titles and links: the two places the brand colours show ── */
+h1, h2 {
+  color: var(--heading);
+}
+
+a {
+  color: var(--link);
+}
+
+a:hover {
+  color: var(--link-hover);
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   3. The page frame
+   The page frame
       Two columns: a fixed-width sidebar and the page. minmax(0, 1fr)
       lets the page column shrink below its content's natural width,
       so wide plots measure the column, not overflow it.
@@ -82,14 +134,15 @@ body.app {
   min-height: 100vh;
 }
 
-
 /* ═════════════════════════════════════════════════════════════════
-   4. The sidebar (filled in by shared/nav.js)
+   The sidebar (filled in by shared/nav.js)
       It sticks to the top, so it stays in view while the page scrolls.
    ═════════════════════════════════════════════════════════════════ */
 .app-nav {
-  position: sticky; top: 0;
-  height: 100vh; overflow-y: auto;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
   padding: 18px 12px;
   background: var(--surface-2);
   border-right: 1px solid var(--rule);
@@ -100,18 +153,27 @@ body.app {
 .app-nav-brand {
   display: block;
   margin: 0 8px 18px;
-  font-weight: 700; font-size: 16px;
-  color: var(--ink); text-decoration: none;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--accent);
+  text-decoration: none; /* brand colour */
 }
 
 /* ── "MODULES" ──────────────────────────────────────────────── */
 .app-nav-heading {
   margin: 18px 8px 4px;
-  font-size: 11px; font-weight: 600;
-  letter-spacing: 0.06em; text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--ink-3);
 }
-.app-nav-list { list-style: none; margin: 0; padding: 0; }
+
+.app-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 
 /* ── one link; the current page is marked with a bar + bold ── */
 .app-nav-link {
@@ -119,18 +181,65 @@ body.app {
   padding: 5px 8px;
   border-left: 3px solid transparent;
   border-radius: 0 6px 6px 0;
-  color: var(--ink-2); text-decoration: none;
+  color: var(--ink-2);
+  text-decoration: none;
 }
-.app-nav-link:hover { color: var(--ink); background: var(--surface); }
-.app-nav-link[aria-current="page"] {
-  color: var(--ink); font-weight: 600;
-  border-left-color: var(--ink);
+
+.app-nav-link:hover {
+  color: var(--ink);
   background: var(--surface);
 }
 
+.app-nav-link[aria-current=page] {
+  color: var(--ink);
+  font-weight: 600;
+  border-left-color: var(--accent); /* brand colour marks "you are here" */
+  background: var(--surface);
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   5. The "Filtered view" banner (shared/cohort-banner.js)
+   Narrow screens: the sidebar becomes a bar across the top
+   ═════════════════════════════════════════════════════════════════ */
+@media (max-width: 760px) {
+  /* one column; the bar takes only the height it needs (auto), the
+     page gets the rest (1fr). Without rows set, the grid would share
+     the spare height between the two and make the bar tall. */
+  body.app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .app-nav {
+    position: static;
+    height: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 10px 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+  .app-nav-brand {
+    margin: 0 8px 0 0;
+  }
+  .app-nav-heading {
+    display: none;
+  }
+  .app-nav-list {
+    display: flex;
+    gap: 4px;
+  }
+  .app-nav-link {
+    border-left: none;
+    border-bottom: 3px solid transparent;
+    border-radius: 6px 6px 0 0;
+  }
+  .app-nav-link[aria-current=page] {
+    border-bottom-color: var(--accent);
+  }
+}
+/* ═════════════════════════════════════════════════════════════════
+   The "Filtered view" banner (shared/cohort-banner.js)
       Shown on every page whenever a cohort filter is on. A firm
       border (ink, not the faint rule colour) so it reads as "this
       changes every number below", without borrowing a data colour.
@@ -139,167 +248,368 @@ body.app {
         line 3   (module pages) what the numbers are out of · Change
    ═════════════════════════════════════════════════════════════════ */
 .cohort-banner {
-  margin: 0 0 16px; padding: 8px 12px 10px;
-  border: 1.5px solid var(--ink); border-radius: 8px;
+  margin: 0 0 16px;
+  padding: 8px 12px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
   font-size: 14px;
 }
-.banner-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
-.banner-label {
-  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+
+.banner-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
 }
-.banner-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+.banner-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.banner-count {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
 .banner-clear {
   margin-left: auto;
-  border: none; background: none; padding: 0;
-  font: inherit; font-size: 13px; color: var(--ink); text-decoration: underline; cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* ── the removable parts: pills with an × ───────────────────── */
-.banner-parts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 6px 0 0; padding: 0; }
+.banner-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
 .banner-remove {
-  display: inline-flex; gap: 8px; align-items: baseline;
-  padding: 2px 6px 2px 10px; margin: 0;
-  font: inherit; font-size: 13px; color: var(--ink);
-  background: var(--surface-2); border: 1px solid var(--rule); border-radius: 12px;
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 2px 6px 2px 10px;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--surface-2);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
   cursor: pointer;
 }
-.banner-remove:hover { border-color: var(--ink-3); }
-.banner-remove:hover .banner-x { color: var(--ink); }
-.banner-x { color: var(--ink-3); font-size: 15px; line-height: 1; }
+
+.banner-remove:hover {
+  border-color: var(--ink-3);
+}
+
+.banner-remove:hover .banner-x {
+  color: var(--ink);
+}
+
+.banner-x {
+  color: var(--ink-3);
+  font-size: 15px;
+  line-height: 1;
+}
 
 /* a selection made in a module (a rule): dashed, so it reads as
    "picked on a plot", not "a column of the sample sheet" */
-.banner-rule { border-style: dashed; border-color: var(--ink-3); }
-
-/* ── module pages: the denominator, and the way back ────────── */
-.banner-note { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
-.banner-change { color: var(--ink); }
-
-
-/* ═════════════════════════════════════════════════════════════════
-   6. Narrow screens: the sidebar becomes a bar across the top
-   ═════════════════════════════════════════════════════════════════ */
-@media (max-width: 760px) {
-  /* one column; the bar takes only the height it needs (auto), the
-     page gets the rest (1fr). Without rows set, the grid would share
-     the spare height between the two and make the bar tall. */
-  body.app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-  .app-nav {
-    position: static; height: auto;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
-    padding: 10px 12px;
-    border-right: none; border-bottom: 1px solid var(--rule);
-  }
-  .app-nav-brand { margin: 0 8px 0 0; }
-  .app-nav-heading { display: none; }
-  .app-nav-list { display: flex; gap: 4px; }
-  .app-nav-link { border-left: none; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
-  .app-nav-link[aria-current="page"] { border-bottom-color: var(--ink); }
+.banner-rule {
+  border-style: dashed;
+  border-color: var(--ink-3);
 }
 
+/* ── module pages: the denominator, and the way back ────────── */
+.banner-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.banner-change {
+  color: var(--ink);
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   7. A numeric filter: histogram over a two-handle slider
+   A numeric filter: histogram over a two-handle slider
       (shared/range-filter.js: the home page's cards and the strip)
    ═════════════════════════════════════════════════════════════════ */
 /* ── a numeric card: histogram over a two-handle slider ─────────
    Both span the same width, so a bar sits right above the values
    it counts. Same two layers as the bars: faint = whole study,
    solid = in the cohort. Bins outside the range being dragged fade. */
-.hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
-.facet-hist { display: block; width: 100%; height: 48px; }
-.hist-whole { fill: var(--rule); }
-.hist-fill { fill: var(--ink-3); }
-.facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
+.hist-wrap {
+  max-width: 480px;
+} /* histogram + slider: one width */
+.facet-hist {
+  display: block;
+  width: 100%;
+  height: 48px;
+}
+
+.hist-whole {
+  fill: var(--rule);
+}
+
+.hist-fill {
+  fill: var(--ink-3);
+}
+
+.facet-hist .out .hist-whole, .facet-hist .out .hist-fill {
+  opacity: 0.35;
+}
 
 /* The slider: two <input type="range"> stacked on one track.
    Their own tracks are invisible and ignore the mouse; only the
    round handles catch it. The inputs reach 7px (half a handle)
    past each side, so a handle's CENTRE runs exactly under the
    histogram's width. */
-.range { position: relative; height: 20px; margin: 2px -7px 0; }
-.range-track {
-  position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
-  border-radius: 2px; background: var(--rule);
+.range {
+  position: relative;
+  height: 20px;
+  margin: 2px -7px 0;
 }
-.range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
-.range-input {
-  position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
-  background: none; pointer-events: none;
-  -webkit-appearance: none; appearance: none;
-}
-.range-input::-webkit-slider-runnable-track { background: none; border: none; }
-.range-input::-moz-range-track { background: none; border: none; }
-.range-input::-webkit-slider-thumb {
-  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
-  width: 14px; height: 14px; border-radius: 50%;
-  background: var(--surface); border: 2px solid var(--ink);
-}
-.range-input::-moz-range-thumb {
-  pointer-events: auto; cursor: grab;
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--surface); border: 2px solid var(--ink);
-}
-.range-input:focus-visible { outline: none; }
-.range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
-.range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
-.range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
 
+.range-track {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  top: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rule);
+}
+
+.range-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--ink);
+}
+
+.range-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: none;
+  pointer-events: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.range-input::-webkit-slider-runnable-track {
+  background: none;
+  border: none;
+}
+
+.range-input::-moz-range-track {
+  background: none;
+  border: none;
+}
+
+.range-input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  pointer-events: auto;
+  cursor: grab;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.range-input::-moz-range-thumb {
+  pointer-events: auto;
+  cursor: grab;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--ink);
+}
+
+.range-input:focus-visible {
+  outline: none;
+}
+
+.range-input:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--rule);
+}
+
+.range-input:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 3px var(--rule);
+}
+
+.range-ends {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-count {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   8. The filter strip (shared/filter-strip.js)
+   The filter strip (shared/filter-strip.js)
       One row per pinned field:  📌 name  [chip] [chip] [chip]  clear
       A chip is "on" with a firm ink border and bold text, so the
       state never relies on colour alone (aria-pressed says it too).
    ═════════════════════════════════════════════════════════════════ */
 .filter-strip {
-  display: grid; gap: 6px;
-  margin: 0 0 14px; padding: 8px 10px;
-  border: 1px solid var(--rule); border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
   font-size: 13px;
 }
-.strip-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
-.strip-name { min-width: 110px; color: var(--ink-2); font-weight: 600; }
-.strip-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.strip-name {
+  min-width: 110px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.strip-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
 .strip-chip {
-  display: inline-flex; gap: 6px; align-items: baseline;
-  padding: 2px 9px; margin: 0;
-  font: inherit; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 12px;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 2px 9px;
+  margin: 0;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
   cursor: pointer;
 }
-.strip-chip:hover { border-color: var(--ink-3); }
-.strip-chip[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; background: var(--surface-2); }
-.strip-chip.empty { opacity: 0.5; }
-.strip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: 400; }
-.strip-caret { color: var(--ink-3); }
+
+.strip-chip:hover {
+  border-color: var(--ink-3);
+}
+
+.strip-chip[aria-pressed=true] {
+  border-color: var(--ink);
+  font-weight: 600;
+  background: var(--surface-2);
+}
+
+.strip-chip.empty {
+  opacity: 0.5;
+}
+
+.strip-count {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.strip-caret {
+  color: var(--ink-3);
+}
 
 .strip-clear {
-  border: none; background: none; padding: 0 2px;
-  font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  cursor: pointer;
 }
+
 .strip-pin {
-  display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
-  color: var(--ink); cursor: pointer;
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
 }
-.strip-pin:hover { background: var(--surface-2); }
+
+.strip-pin:hover {
+  background: var(--surface-2);
+}
 
 /* a range's slider pops out under its button, over the page */
-.strip-range { position: relative; }
-.strip-pop {
-  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0;
-  width: 320px; padding: 10px 14px 10px;
-  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+.strip-range {
+  position: relative;
 }
-.strip-tip { margin: 0; color: var(--ink-3); }
-.strip-tip a { color: var(--ink-2); }
 
+.strip-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 320px;
+  padding: 10px 14px 10px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.strip-tip {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.strip-tip a {
+  color: var(--ink-2);
+}
 
 /* ═════════════════════════════════════════════════════════════════
-   9. The pin icon: outlined when off, filled when pinned
+   The pin icon: outlined when off, filled when pinned
    ═════════════════════════════════════════════════════════════════ */
-.pin-icon path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-[aria-pressed="true"] > .pin-icon path { fill: currentColor; }
+.pin-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+[aria-pressed=true] > .pin-icon path {
+  fill: currentColor;
+}

@@ -1,0 +1,157 @@
+// ---------------------------------------------
+// components shared by every page
+// (moved from app.css unchanged, apart from the colours noted)
+// ---------------------------------------------
+
+/* ═════════════════════════════════════════════════════════════════
+   The "Filtered view" banner (shared/cohort-banner.js)
+      Shown on every page whenever a cohort filter is on. A firm
+      border (ink, not the faint rule colour) so it reads as "this
+      changes every number below", without borrowing a data colour.
+        line 1   FILTERED VIEW · 27 of 500 samples ········ Clear all
+        line 2   [ purity: 0.55–0.89 × ] [ site: Site 03 × ]
+        line 3   (module pages) what the numbers are out of · Change
+   ═════════════════════════════════════════════════════════════════ */
+.cohort-banner {
+  margin: 0 0 16px; padding: 8px 12px 10px;
+  border: 1.5px solid var(--ink); border-radius: 8px;
+  font-size: 14px;
+}
+.banner-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.banner-label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.banner-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.banner-clear {
+  margin-left: auto;
+  border: none; background: none; padding: 0;
+  font: inherit; font-size: 13px; color: var(--ink); text-decoration: underline; cursor: pointer;
+}
+
+/* ── the removable parts: pills with an × ───────────────────── */
+.banner-parts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 6px 0 0; padding: 0; }
+.banner-remove {
+  display: inline-flex; gap: 8px; align-items: baseline;
+  padding: 2px 6px 2px 10px; margin: 0;
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface-2); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.banner-remove:hover { border-color: var(--ink-3); }
+.banner-remove:hover .banner-x { color: var(--ink); }
+.banner-x { color: var(--ink-3); font-size: 15px; line-height: 1; }
+
+/* a selection made in a module (a rule): dashed, so it reads as
+   "picked on a plot", not "a column of the sample sheet" */
+.banner-rule { border-style: dashed; border-color: var(--ink-3); }
+
+/* ── module pages: the denominator, and the way back ────────── */
+.banner-note { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+.banner-change { color: var(--ink); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   A numeric filter: histogram over a two-handle slider
+      (shared/range-filter.js: the home page's cards and the strip)
+   ═════════════════════════════════════════════════════════════════ */
+/* ── a numeric card: histogram over a two-handle slider ─────────
+   Both span the same width, so a bar sits right above the values
+   it counts. Same two layers as the bars: faint = whole study,
+   solid = in the cohort. Bins outside the range being dragged fade. */
+.hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
+.facet-hist { display: block; width: 100%; height: 48px; }
+.hist-whole { fill: var(--rule); }
+.hist-fill { fill: var(--ink-3); }
+.facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
+
+/* The slider: two <input type="range"> stacked on one track.
+   Their own tracks are invisible and ignore the mouse; only the
+   round handles catch it. The inputs reach 7px (half a handle)
+   past each side, so a handle's CENTRE runs exactly under the
+   histogram's width. */
+.range { position: relative; height: 20px; margin: 2px -7px 0; }
+.range-track {
+  position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
+  border-radius: 2px; background: var(--rule);
+}
+.range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
+.range-input {
+  position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
+  background: none; pointer-events: none;
+  -webkit-appearance: none; appearance: none;
+}
+.range-input::-webkit-slider-runnable-track { background: none; border: none; }
+.range-input::-moz-range-track { background: none; border: none; }
+.range-input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input::-moz-range-thumb {
+  pointer-events: auto; cursor: grab;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input:focus-visible { outline: none; }
+.range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The filter strip (shared/filter-strip.js)
+      One row per pinned field:  📌 name  [chip] [chip] [chip]  clear
+      A chip is "on" with a firm ink border and bold text, so the
+      state never relies on colour alone (aria-pressed says it too).
+   ═════════════════════════════════════════════════════════════════ */
+.filter-strip {
+  display: grid; gap: 6px;
+  margin: 0 0 14px; padding: 8px 10px;
+  border: 1px solid var(--rule); border-radius: 8px;
+  font-size: 13px;
+}
+.strip-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.strip-name { min-width: 110px; color: var(--ink-2); font-weight: 600; }
+.strip-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.strip-chip {
+  display: inline-flex; gap: 6px; align-items: baseline;
+  padding: 2px 9px; margin: 0;
+  font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.strip-chip:hover { border-color: var(--ink-3); }
+.strip-chip[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; background: var(--surface-2); }
+.strip-chip.empty { opacity: 0.5; }
+.strip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: 400; }
+.strip-caret { color: var(--ink-3); }
+
+.strip-clear {
+  border: none; background: none; padding: 0 2px;
+  font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer;
+}
+.strip-pin {
+  display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
+  color: var(--ink); cursor: pointer;
+}
+.strip-pin:hover { background: var(--surface-2); }
+
+/* a range's slider pops out under its button, over the page */
+.strip-range { position: relative; }
+.strip-pop {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0;
+  width: 320px; padding: 10px 14px 10px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+}
+.strip-tip { margin: 0; color: var(--ink-3); }
+.strip-tip a { color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The pin icon: outlined when off, filled when pinned
+   ═════════════════════════════════════════════════════════════════ */
+.pin-icon path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+[aria-pressed="true"] > .pin-icon path { fill: currentColor; }

@@ -95,6 +95,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `mut/oncoprint` | [docs/branches/17-mut-oncoprint.md](docs/branches/17-mut-oncoprint.md) | ready for review (built on the one above). First mutation page: oncoprint from a VEP VCF |
 | `web/pinned-filters` | [docs/branches/18-pinned-filters.md](docs/branches/18-pinned-filters.md) | ready for review (built on the one above). Pin filters to every module page |
 | `mut/oncoprint-transitions` | [docs/branches/19-oncoprint-transitions.md](docs/branches/19-oncoprint-transitions.md) | ready for review (built on the one above). Staged, cascading D3 transitions |
+| `style/palette` | [docs/branches/20-style-palette.md](docs/branches/20-style-palette.md) | ready for review (built on the one above). Website palette in Sass, light + dark |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

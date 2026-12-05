@@ -1,0 +1,37 @@
+// ---------------------------------------------
+// light/dark theme switching
+//
+// Three rules decide which mixin applies:
+//
+//   1. Light is the default.
+//   2. If the computer is set to dark mode, use dark ...
+//      ... unless the page says data-theme="light" on <html>.
+//   3. data-theme="dark" on <html> forces dark.
+//
+// The website switches with data-theme (its toggle in the navbar).
+// GenVisNX has no toggle yet, so today rule 2 does the work: the app
+// follows the OS. The data-theme rules are here so a toggle could be
+// added later without touching this file.
+// ---------------------------------------------
+
+/* ── light is the default ──────────────────────────────────── */
+:root {
+  @include light-theme;
+  color-scheme: light dark;   /* native controls (scrollbars ...) follow too */
+}
+
+/* ── the OS asks for dark ──────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    @include dark-theme;
+  }
+}
+
+/* ── the page forces one or the other ──────────────────────── */
+:root[data-theme="dark"] {
+  @include dark-theme;
+}
+
+:root[data-theme="light"] {
+  @include light-theme;
+}

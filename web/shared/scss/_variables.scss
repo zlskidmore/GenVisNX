@@ -1,0 +1,99 @@
+// ---------------------------------------------
+// Variables used throughout the style sheets, may or may not be used
+//
+// The palette below is copied AS-IS from the personal website
+// (zlskidmore.github.io/_sass/_variables.scss), same names and all,
+// so one set of colour names works in both projects.
+//
+// Nothing here reaches the page by itself: a Sass variable only
+// exists while compiling. _mixins.scss picks which of these colours
+// fill each of the app's roles (background, text, rules ...).
+// ---------------------------------------------
+
+// ---------------------------------------------
+// Primary Dark Pallete Colors
+// ---------------------------------------------
+$charcoal-matte: #1a1d23;
+$obsidian-violet: #4b2948;
+$antique-bronze: #8c7853;
+$oxidized-brass: #c0a26f;
+$off-white: #f4f1ed;
+$dim-gray: #2e3138;
+
+// ---------------------------------------------
+// Parchment Colors, used extensively in light mode
+// ---------------------------------------------
+
+// Fresh / New Parchment
+$Ivory_Mist: #FDFBF4;
+$Cream_Linen: #FAF3E0;
+$Light_Parchment: #F5E6C8;
+$Vintage_White: #F5EBDD;
+// Moderate / Mid-Age Parchment
+$Aged_Parchment: #EAD7B7;
+$Wheat_Husk: #E3CDA4;
+$Faded_Manuscript: #DCC7A0;
+$Old_Ivory: #D6C6A9;
+// Heavily Aged / Weathered Parchment
+$Weathered_Scroll: #C2B280;
+$Burnt_Paper_Edge: #B9A179;
+$Desert_Map: #A67B5B;
+$Ancient_Parchment: #967256;
+
+// ---------------------------------------------
+// Metals for optional flair and refinement
+// ---------------------------------------------
+
+// General Metals
+$Rose_Gold: #B76E79;
+$Soft_Rose_Copper: #C08081;
+$Light_Blush_Metal: #E6C7C2;
+//Copper
+$True_Copper: #B87333;
+$Dark_Copper: #A0522D;
+$Soft_Copper: #DA8A67;
+// Bronze (Earthy, Antiqued)
+$Bronze: #CD7F32;
+$Aged_Bronze: #8C7853;
+$Copper_Bronze: #B87333;
+//Brass
+$Antique_Brass: #B5A642;
+$Polished_Brass: #D1B272;
+$Aged_Brass: #A89F68;
+// Gold (Warm, Rich)
+$Metallic_Gold: #D4AF37;
+$Dark_Goldenrod: #B8860B;
+$Standard_Gold: #FFD700;
+// Oxidized / Antique Finishes
+$Oxidized_Copper: #3B2F2F;
+$Burnished_Bronze: #4B3621;
+$Smoked_Pewter: #5A4D41;
+// Obsidian / Black Metal
+$True_Obsidian: #0F0F0F;
+$Gunmetal_Black: #1C1C1C;
+$Forged_Iron: #2F2F2F;
+// Steel / Chrome / Titanium
+$Brushed_Steel: #8B8C89;
+$Titanium: #A1A1A1;
+$Light_Chrome: #D3D3D3;
+// Mercury / LiquidMetal
+$Liquid_Mercury: #B6B6B4;
+$Light_Metallic_Mist: #D9D9D9;
+$Clouded_Silver: #C8C8C8;
+// Silver (Cool, Clean)
+$Classic_Silver: #C0C0C0;
+$Polished_Pewter: #B0B0B0;
+$Gunmetal_Silver: #A9A9A9;
+
+// ---------------------------------------------
+// Data colours (GenVisNX only, not on the website)
+//
+// These encode MEANING in the plots, so they are kept apart from the
+// brand palette: copy-number gains are red and losses blue, the usual
+// convention in genomics. Changing them is a separate decision from
+// changing the look of the app.
+// ---------------------------------------------
+$gain-light: #ec4647;   // copy-number gain, light mode
+$loss-light: #257de0;   // copy-number loss, light mode
+$gain-dark: #eb6263;    // copy-number gain, dark mode
+$loss-dark: #338ced;    // copy-number loss, dark mode
