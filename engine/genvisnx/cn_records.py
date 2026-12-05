@@ -290,7 +290,33 @@ def validate_calls(calls: pl.DataFrame, samples: pl.DataFrame, genome: str) -> N
 
 
 # ═════════════════════════════════════════════════════════════════
-#  5. The denominator
+#  5. Which calls are COUNTED (the numerator rule)
+# ═════════════════════════════════════════════════════════════════
+#
+#  A call counts towards recurrence only if BOTH are true:
+#
+#    • it passed the caller's filters   filter is "PASS" or empty (null)
+#    • it has a direction we can count  gain or loss
+#
+#  So these are kept in CN_CALLS (you can still inspect them) but never
+#  counted:
+#    – filtered calls          (e.g. filter = "lowQual")
+#    – neutral calls           (no change in copy number)
+#    – direction null          (e.g. chrX/chrY when the sample's sex is unknown)
+#
+#  Both the recurrence counts AND the "which samples?" drill-down must
+#  use this one expression, so the number and the list can never disagree.
+# ─────────────────────────────────────────────────────────────────
+def is_counted_expr() -> pl.Expr:
+    passed_filter = pl.col("filter").is_null() | (pl.col("filter").str.to_uppercase() == "PASS")
+    countable = pl.col("direction").is_in(["gain", "loss"])   # null → not counted
+
+    # fill_null(False): a null anywhere means "not counted", never "unknown"
+    return (passed_filter & countable).fill_null(False).alias("is_counted")
+
+
+# ═════════════════════════════════════════════════════════════════
+#  6. The denominator
 # ═════════════════════════════════════════════════════════════════
 def count_profiled(samples: pl.DataFrame, caller: str) -> int:
     """How many samples this caller successfully profiled: the "500" in "90/500".

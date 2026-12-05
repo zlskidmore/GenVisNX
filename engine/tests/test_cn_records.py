@@ -25,7 +25,7 @@ import pytest
 from conftest import assert_schema
 from genvisnx.cn_generic import read_generic_calls
 from genvisnx.cn_manifest import read_manifest
-from genvisnx.cn_records import count_profiled, to_half_open
+from genvisnx.cn_records import count_profiled, is_counted_expr, to_half_open
 from genvisnx.genome import genome_layout, normalize_chrom
 from genvisnx.schema import CN_CALLS_SCHEMA, CN_SAMPLES_SCHEMA
 
@@ -202,6 +202,40 @@ def test_missing_caller_is_an_error(tmp_path, samples):
     path = write_tsv(tmp_path, "sample|chrom|start|end|event\nA|1|1|10|gain\n")
     with pytest.raises(ValueError, match="caller"):
         read_generic_calls(path, samples, "one_based_closed")
+
+
+# ═════════════════════════════════════════════════════════════════
+#  The counting rule (decided 2026-12-04)
+#    filtered calls → not counted;  unknown sex on chrX/Y → not counted
+# ═════════════════════════════════════════════════════════════════
+def counted_ids(calls: pl.DataFrame) -> set[tuple[str, str, str]]:
+    """(sample, chrom, direction) for every call that counts."""
+    kept = calls.filter(is_counted_expr())
+    return set(zip(kept["sample_id"], kept["chrom"], kept["direction"]))
+
+
+def test_filtered_calls_are_not_counted(event_calls):
+    # C has a PASS deep deletion and a lowQual loss on chr7: only the PASS one counts
+    c_losses = event_calls.filter(
+        (pl.col("sample_id") == "C") & is_counted_expr()
+    )
+    assert c_losses["filter"].to_list() == ["PASS"]
+
+
+def test_neutral_calls_are_not_counted(event_calls):
+    # B's CN-LOH on chrX is neutral, so it never counts
+    assert ("B", "chrX", "neutral") not in counted_ids(event_calls)
+
+
+def test_unknown_sex_on_chrX_is_not_counted(cn_calls):
+    counted = counted_ids(cn_calls)
+    assert ("A", "chrX", "loss") in counted      # sex known (XX): counts
+    assert not any(s == "F" for s, _, _ in counted)   # sex unknown: never counts
+
+
+def test_missing_filter_means_passed(cn_calls):
+    # calls_total_cn.tsv has no filter column, so every call is "not filtered"
+    assert ("C", "chr2", "gain") in counted_ids(cn_calls)
 
 
 # ═════════════════════════════════════════════════════════════════

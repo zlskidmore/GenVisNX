@@ -77,8 +77,8 @@ caller inferred) and **log2** (what was observed). A table with only log2 can po
 
 ### 2.2 Algorithm (Polars, per caller)
 
-1. Keep `calls` where `direction ∈ {gain, loss}` and `filter` passes (default: `PASS`
-   or null; see Q4).
+1. Keep `calls` where `direction ∈ {gain, loss}` and `filter` passes (`PASS` or
+   null), i.e. `is_counted_expr()`.
 2. **Union** per (caller, sample, chrom, direction). Sort by start, then start a new
    group wherever `start > running max(end)` of the earlier rows (the rleid trick from
    the current branch). The result is `event_intervals`, so one sample contributes one
@@ -308,6 +308,6 @@ with values changed.
 |---|---|---|
 | 1 | Keep or drop `cn/cohort-frequency`? | **Dropped**; start fresh (2026-12-04) |
 | 2 | Log2-only input? | Signal only, never counted as gains/losses. The generic reader refuses it for calls |
-| 3 | Filtered calls? | *Proposed:* kept in `calls`, left out of recurrence, drawn faint in the drill-down |
-| 4 | Unknown sex? | *Proposed:* direction is null on chrX/chrY, so those calls aren't counted |
+| 3 | Filtered calls? | **Not counted** (2026-12-04). Kept in `calls` and drawn faint in the drill-down. Rule: `is_counted_expr()` in `cn_records.py` |
+| 4 | Unknown sex? | **Not counted** (2026-12-04). Direction is null on chrX/chrY, so `is_counted_expr()` leaves them out |
 | 5 | Retire the Plot page? | Moot; it was never merged |

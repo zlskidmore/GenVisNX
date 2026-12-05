@@ -14,7 +14,7 @@
 ```bash
 git switch cn/records
 cd engine
-uv run pytest tests/test_cn_records.py -v      # 23 tests, all should pass
+uv run pytest tests/test_cn_records.py -v      # 27 tests, all should pass
 ```
 
 Then poke at it the way you'd poke at a data.table in the R console:
@@ -69,6 +69,12 @@ values. A log2-only table is refused for calls, with an explanation.
 it still counts in "90 of 500". A failed sample doesn't. Only a manifest can say which is
 which.
 
+**One counting rule.** `is_counted_expr()` says a call counts only if it passed its filters
+(`PASS` or empty) **and** is a gain or loss. Filtered calls, neutral calls, and chrX/chrY calls
+in samples of unknown sex stay in the table for inspection but are never counted. Both the
+recurrence counts and the drill-down sample list will use this one expression, so they can't
+disagree.
+
 **Keep originals, merge later.** Overlapping calls in one sample are kept as separate rows
 (each with its `call_id` back to the file). The next branch merges them *for counting*, so
 the drill-down can still show what the caller actually reported.
@@ -112,7 +118,6 @@ the drill-down can still show what the caller actually reported.
 |---|---|
 | Nothing is counted yet (no recurrence) | `cn/exact-recurrence` |
 | No CNVkit / DRAGEN readers; `CN_SEGMENTS` and `CN_BINS` are declared but nothing fills them | `cn/cnvkit-reader`, `cn/dragen-reader` |
-| Filtered calls: kept, but no rule yet for whether they count | `cn/exact-recurrence` (proposal: they don't) |
 | No plots | `web/cn-portal-genome` |
 
 ---
