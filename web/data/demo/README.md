@@ -1,6 +1,6 @@
 # web/data/demo: the synthetic cohort for the home page
 
-**Nothing here is real data.** All three files describe the same 500 made-up samples
+**Nothing here is real data.** All three files describe the same 500 made-up samples (the mutation VCF covers 160 of them)
 the copy-number demo uses.
 
 | File | Made by | What it is |
@@ -8,6 +8,7 @@ the copy-number demo uses.
 | `cohort.csv` | `web/cn-portal/demo/make_demo.py` | The sample sheet: subject, class, tissue, timepoint, sex, purity (a number, a few blank), site (12 values) |
 | `cn-manifest.tsv` | `web/cn-portal/demo/make_demo.py` | Which samples each CN caller profiled or failed |
 | `cohort.json` | the engine: `genvisnx-cohort` | The two above joined; what the home page loads |
+| `mutations.vep.vcf` | `web/mutation/demo/make_demo.py` | A VEP-annotated VCF for 160 of the samples, for the mutation page. **Not committed** (`.gitignore` blocks `*.vcf`): run the script to make it |
 
 ## Rebuild
 

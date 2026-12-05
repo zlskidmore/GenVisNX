@@ -1,0 +1,250 @@
+// ═════════════════════════════════════════════════════════════════
+//  main.js · The mutation page: load a VEP VCF, draw the oncoprint
+// ═════════════════════════════════════════════════════════════════
+//
+//  The files, by job:
+//    consequence.js      VEP terms → the six classes (and their colours)
+//    vcf.js              VEP-annotated VCF → a long table of mutations
+//    oncoprint-data.js   that table → gene order, sample order, bar counts
+//    oncoprint-plot.js   drawing it (D3)
+//    main.js             this file: loading, the cohort, the controls
+//
+//  WHAT'S IN THE ADDRESS BAR
+//    #genes=20            how many genes to show
+//    #cohort=…            the cohort from the home page (same as every page)
+//    ?vcf=data/…/x.vcf    a different VCF, relative to web/  (optional)
+//
+//  THE FLOW
+//    load the VCF once  →  (on every hash change)  pick the cohort's
+//    samples  →  buildOncoprint  →  draw + text
+// ═════════════════════════════════════════════════════════════════
+
+import { parseVcf } from "./vcf.js";
+import { CLASSES } from "./consequence.js";
+import { buildOncoprint } from "./oncoprint-data.js";
+import { createOncoprint } from "./oncoprint-plot.js";
+import { startNav } from "../../shared/nav.js";
+import {
+  APP_ROOT, cohortTextFromHash, filterToText, hashWithCohortText, isFiltered,
+  joinCohortText, loadCohort, rowsMatching, splitCohortText,
+} from "../../shared/cohort.js";
+import { resolveCohortText } from "../../shared/selections.js";
+import { renderCohortBanner } from "../../shared/cohort-banner.js";
+
+
+// ─────────────────────────────────────────────────────────────────
+//  1. Settings and the page's elements
+// ─────────────────────────────────────────────────────────────────
+const DEMO_VCF = "data/demo/mutations.vep.vcf";      // relative to web/
+const GENE_CHOICES = [10, 20, 30, 50];
+const DEFAULT_GENES = 20;
+
+const el = {
+  nav: document.querySelector("#app-nav"),
+  banner: document.querySelector("#cohort-banner"),
+  source: document.querySelector("#source"),
+  file: document.querySelector("#vcf-file"),
+  genes: document.querySelector("#genes"),
+  legend: document.querySelector("#legend"),
+  headline: document.querySelector("#headline"),
+  chart: document.querySelector("#chart"),
+  note: document.querySelector("#note"),
+};
+
+const nav = startNav(el.nav, "mut");
+const plot = createOncoprint(el.chart);
+
+
+// ─────────────────────────────────────────────────────────────────
+//  2. The page's own settings in the hash (genes=)
+// ─────────────────────────────────────────────────────────────────
+//  hashWithCohortText / cohortTextFromHash look after cohort=; these
+//  two look after genes= and leave everything else alone.
+function genesFromHash() {
+  const part = location.hash.replace(/^#/, "").split("&").find((p) => p.startsWith("genes="));
+  const n = Number(part?.slice(6));
+  return GENE_CHOICES.includes(n) ? n : DEFAULT_GENES;
+}
+
+function setHash({ genes = genesFromHash(), cohort = cohortTextFromHash(location.hash) }) {
+  const others = location.hash.replace(/^#/, "").split("&")
+    .filter((p) => p && !p.startsWith("genes=") && !p.startsWith("cohort="));
+  const parts = genes === DEFAULT_GENES ? others : [`genes=${genes}`, ...others];
+  location.hash = hashWithCohortText(parts.length ? "#" + parts.join("&") : "", cohort);
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  3. Loading a VCF: from the server, or from a file you pick
+// ─────────────────────────────────────────────────────────────────
+//
+//  A .vcf.gz is unzipped in the browser (DecompressionStream). VEP's
+//  bgzip output is several gzip blocks in a row; modern browsers read
+//  those too, but if one doesn't, unzip it first (gunzip -k).
+// ─────────────────────────────────────────────────────────────────
+async function readText(blobOrResponse, name) {
+  if (!name.endsWith(".gz")) return blobOrResponse.text();
+  const stream = (blobOrResponse.body ?? blobOrResponse.stream())
+    .pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
+async function loadFromServer(path) {
+  const url = new URL(path, APP_ROOT);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Couldn't load ${path} (${response.status})`);
+  return { name: path.split("/").pop(), vcf: parseVcf(await readText(response, path)) };
+}
+
+async function loadFromFile(file) {
+  return { name: file.name, vcf: parseVcf(await readText(file, file.name)) };
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  4. Which samples: the VCF's, narrowed by the cohort
+// ─────────────────────────────────────────────────────────────────
+//
+//  The x-axis is every sample IN THE VCF that's also in the cohort.
+//  A sample with no mutations is still a column: it was sequenced, so
+//  it belongs in the denominator ("TP53 in 42% of samples").
+//
+//  Samples the sample sheet doesn't know (your own VCF, say) can't be
+//  filtered, so with an unknown VCF and a cohort we keep the ones we
+//  CAN match and say how many we dropped.
+// ─────────────────────────────────────────────────────────────────
+async function cohortSamples(vcfSamples, cohortText) {
+  if (!cohortText) return { samples: vcfSamples, view: null };
+
+  const cohort = await loadCohort();
+  const { filter, rules, tidyText } = await resolveCohortText(cohort, cohortText);
+  if (!isFiltered(filter)) return { samples: vcfSamples, view: null };
+
+  const keep = new Set(rowsMatching(cohort, filter).map((i) => cohort.samples.sample_id[i]));
+  return {
+    samples: vcfSamples.filter((s) => keep.has(s)),
+    view: { cohort, filter, rules, tidyText, nSamples: keep.size, nTotal: cohort.samples.sample_id.length },
+  };
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  5. Drawing the page
+// ─────────────────────────────────────────────────────────────────
+let loaded = null;                                    // { name, vcf } once loaded
+
+async function render() {
+  if (!loaded) return;
+  const nGenes = genesFromHash();
+  el.genes.value = String(nGenes);
+
+  // ── a. the cohort ──────────────────────────────────────────────
+  const { samples, view } = await cohortSamples(loaded.vcf.samples, cohortTextFromHash(location.hash));
+  nav.setCohort(view?.tidyText ?? "");
+  renderBanner(view, samples.length);
+
+  // ── b. the numbers, then the picture ───────────────────────────
+  const op = buildOncoprint(samples, loaded.vcf.mutations, nGenes);
+  renderText(op);
+  if (op.samples.length === 0) {
+    el.chart.querySelector("svg")?.replaceChildren();
+    return;
+  }
+  plot.draw(op);
+}
+
+// ── The "Filtered view" banner (shared with every page) ─────────
+function renderBanner(view, nShown) {
+  if (!view) {
+    renderCohortBanner(el.banner, { filter: {} });     // no filter: hidden
+    return;
+  }
+  const home = new URL("index.html", APP_ROOT);
+  home.hash = hashWithCohortText("", view.tidyText);
+  const currentRules = splitCohortText(view.tidyText).ruleTexts;
+
+  renderCohortBanner(el.banner, {
+    cohort: view.cohort,
+    filter: view.filter,
+    rules: view.rules,
+    nSamples: view.nSamples,
+    nTotal: view.nTotal,
+    note: `Mutations: ${nShown} of ${loaded.vcf.samples.length} samples in ${loaded.name}.`,
+    changeHref: home,
+    onChange: (next, ruleTexts = currentRules) =>
+      setHash({ cohort: joinCohortText(filterToText(next, view.cohort), ruleTexts) }),
+  });
+}
+
+// ── The headline: the one sentence a reader should take away ────
+function renderText(op) {
+  const n = op.samples.length;
+  if (n === 0) {
+    el.headline.textContent = "No samples in this VCF are in the chosen cohort.";
+  } else if (op.genes.length === 0) {
+    el.headline.textContent = `None of the ${n} samples has a coding mutation.`;
+  } else {
+    const top = op.genes[0];
+    const pct = Math.round((100 * top.nSamples) / n);
+    el.headline.innerHTML = `<em>${top.gene}</em> is the most recurrent gene: mutated in `
+      + `<strong>${top.nSamples} of ${n}</strong> samples (${pct}%).`;
+  }
+
+  // what was read but not drawn, so nothing disappears silently
+  const s = loaded.vcf.skipped;
+  el.source.textContent = loaded.name;
+  el.note.textContent =
+    `${op.nMutations} coding mutations in ${op.nMutated} of ${n} samples. `
+    + `Not shown: ${s.filtered} filtered record${s.filtered === 1 ? "" : "s"} (FILTER not PASS), `
+    + `${s.notCoding} non-coding or synonymous call${s.notCoding === 1 ? "" : "s"}`
+    + (s.noAnnotation ? `, ${s.noAnnotation} call${s.noAnnotation === 1 ? "" : "s"} with no matching CSQ entry` : "")
+    + ".";
+}
+
+// ── The legend: built from CLASSES, so it can't disagree with the plot
+function renderLegend() {
+  el.legend.replaceChildren(
+    ...CLASSES.map((c) => {
+      const item = document.createElement("span");
+      item.innerHTML = `<span class="swatch mut-${c.id}"></span>${c.label}`;
+      return item;
+    }),
+    Object.assign(document.createElement("span"), {
+      innerHTML: `<span class="swatch multi"><span></span></span>2+ in one gene`,
+    }),
+  );
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  6. Start
+// ─────────────────────────────────────────────────────────────────
+async function load(promise) {
+  el.headline.textContent = "Reading the VCF…";
+  try {
+    loaded = await promise;
+    await render();
+  } catch (error) {
+    console.error(error);
+    el.headline.innerHTML = `<span class="error">${error.message}</span>`;
+  }
+}
+
+renderLegend();
+el.genes.replaceChildren(...GENE_CHOICES.map((n) => new Option(`${n} genes`, String(n))));
+el.genes.addEventListener("change", () => setHash({ genes: Number(el.genes.value) }));
+el.file.addEventListener("change", () => {
+  if (el.file.files[0]) load(loadFromFile(el.file.files[0]));
+});
+window.addEventListener("hashchange", render);
+
+// redraw when the page changes width (the plot fills the column)
+let lastWidth = 0;
+new ResizeObserver(() => {
+  if (el.chart.clientWidth !== lastWidth) {
+    lastWidth = el.chart.clientWidth;
+    render();
+  }
+}).observe(el.chart);
+
+load(loadFromServer(new URLSearchParams(location.search).get("vcf") ?? DEMO_VCF));

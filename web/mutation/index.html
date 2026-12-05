@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Mutations: an oncoprint from a VEP-annotated VCF
+
+ Serve the web/ folder and open /mutation/:
+     python3 -m http.server 8000 --directory web
+     → http://localhost:8000/mutation/
+
+ Another VCF on the server:  /mutation/?vcf=data/<name>/<file>.vcf
+ Or pick one from your disk with "Open a VCF…" (it never leaves the browser).
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mutations · GenVisNX</title>
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Mutation-class colours
+          The app's validated categorical order (blue, orange, aqua,
+          yellow, magenta, green), one slot per class in legend order
+          (js/consequence.js). Dark mode gets its own steps of the same
+          hues, checked against the dark surface.
+       ═════════════════════════════════════════════════════════════ */
+    :root {
+      --mut-1: #257de0;   /* Missense        */
+      --mut-2: #f47230;   /* Frameshift      */
+      --mut-3: #00b894;   /* Nonsense        */
+      --mut-4: #f2a600;   /* Splice site     */
+      --mut-5: #ee7fac;   /* In-frame indel  */
+      --mut-6: #008a17;   /* Start/stop lost */
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --mut-1: #338ced;
+        --mut-2: #e76624;
+        --mut-3: #00a888;
+        --mut-4: #d28e05;
+        --mut-5: #e24d8b;
+        --mut-6: #0aac23;
+      }
+    }
+
+    /* one rule per class: used by the plot's rects AND the legend's swatches */
+    .mut-missense   { fill: var(--mut-1); background: var(--mut-1); }
+    .mut-frameshift { fill: var(--mut-2); background: var(--mut-2); }
+    .mut-nonsense   { fill: var(--mut-3); background: var(--mut-3); }
+    .mut-splice     { fill: var(--mut-4); background: var(--mut-4); }
+    .mut-inframe    { fill: var(--mut-5); background: var(--mut-5); }
+    .mut-startstop  { fill: var(--mut-6); background: var(--mut-6); }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       2. Page layout (same pattern as the CN page)
+       ═════════════════════════════════════════════════════════════ */
+    main { max-width: 1400px; margin: 0 auto; padding: 24px 20px 48px; }
+    h1 { font-size: 22px; margin: 0 0 2px; }
+    .subtitle { color: var(--ink-2); margin: 0 0 18px; }
+    .badge {
+      display: inline-block; margin-left: 6px; padding: 0 7px;
+      border: 1px solid var(--rule); border-radius: 10px;
+      font-size: 12px; color: var(--ink-2); vertical-align: 2px;
+    }
+    .muted { color: var(--ink-2); }
+    .error { color: var(--ink); font-weight: 600; }
+
+    /* ── Controls: one row above the chart ───────────────────── */
+    .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
+    select, .file-button {
+      font: inherit; font-size: 14px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      padding: 4px 10px; cursor: pointer;
+    }
+    select:hover, .file-button:hover { border-color: var(--ink-3); }
+    .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .file-button:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    /* ── Legend: text in text inks, the swatch carries the colour ─ */
+    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
+    .swatch {
+      display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+      margin-right: 5px; vertical-align: -1px;
+    }
+    .swatch.multi { background: var(--surface-2); border: 1px solid var(--rule); position: relative; }
+    .swatch.multi span {
+      position: absolute; left: 2.5px; top: 2.5px; width: 3px; height: 3px;
+      border-radius: 50%; background: var(--ink);
+    }
+
+    .headline { font-size: 17px; margin: 4px 0 8px; }
+    .note { font-size: 13px; color: var(--ink-2); max-width: 90ch; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       3. The oncoprint (SVG drawn by js/oncoprint-plot.js)
+       ═════════════════════════════════════════════════════════════ */
+    #chart { position: relative; width: 100%; user-select: none; }
+    svg.oncoprint { display: block; font-size: 12px; }
+    svg.oncoprint rect { shape-rendering: crispEdges; }
+
+    .row-band { fill: var(--surface-2); }
+    .grid line { stroke: var(--rule); }
+    .axis text { fill: var(--ink-3); font-size: 11px; }
+    .panel-title { fill: var(--ink-2); font-size: 12px; }
+    .gene-labels .gene { fill: var(--ink); font-style: italic; }   /* gene symbols in italics */
+    .gene-labels .pct { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .multi-hit { fill: var(--ink); }
+
+    /* hover targets are invisible but catch the pointer */
+    .hit { fill: transparent; }
+    .highlight rect { fill: none; stroke: var(--ink); stroke-width: 1; }
+
+    /* ── The tooltip ──────────────────────────────────────────── */
+    .tooltip {
+      position: absolute; z-index: 2; pointer-events: none;
+      max-width: 280px; padding: 6px 9px;
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+      font-size: 13px; line-height: 1.5;
+    }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page (js/main.js starts it) ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title ──────────────────────────────────────────────── -->
+  <h1>Mutations</h1>
+  <p class="subtitle">
+    <span id="source">Loading…</span>
+    <span class="badge">VEP-annotated VCF</span>
+  </p>
+
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
+
+  <!-- ── Controls ───────────────────────────────────────────── -->
+  <div class="controls">
+    <label class="file-button">
+      Open a VCF…
+      <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
+    </label>
+    <select id="genes" aria-label="How many genes to show"></select>
+    <div id="legend" class="legend" aria-label="Mutation classes"></div>
+  </div>
+
+  <!-- ── The plot and the sentence it supports ──────────────── -->
+  <p id="headline" class="headline">Loading…</p>
+  <div id="chart" role="img"
+       aria-label="Oncoprint: samples across, the most recurrent genes down, each cell coloured by mutation class, with bars for mutations per sample (top) and per gene (right)"></div>
+  <p id="note" class="note"></p>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
