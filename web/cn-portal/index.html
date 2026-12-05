@@ -124,7 +124,37 @@
           down to the panels below.
        ═════════════════════════════════════════════════════════════ */
     .viz { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 0 20px; align-items: start; }
-    .viz-main { min-width: 0; }
+    .viz-main { min-width: 0; position: relative; }   /* relative: holds the "?" button */
+
+    /* ═════════════════════════════════════════════════════════════
+       3. (cont.) Help: a "?" in each panel's top-right corner opens a
+          pop-up explaining how to read that plot. Uses the browser's
+          built-in popover: no JS, Esc or a click outside closes it.
+       ═════════════════════════════════════════════════════════════ */
+    .help-button {
+      position: absolute; top: 0; right: 0; z-index: 2;
+      width: 24px; height: 24px; padding: 0;
+      border-radius: 50%; font-size: 13px; font-weight: 600; color: var(--ink-2);
+    }
+    /* no panel on screen → no "?" either */
+    .viz-main:has(> .samples-panel[hidden]) > .help-button,
+    .viz-main:has(> .evidence-panel[hidden]) > .help-button { display: none; }
+
+    .help {
+      max-width: min(580px, 92vw); max-height: 85vh; overflow: auto;
+      padding: 18px 22px; margin: auto;
+      border: 1px solid var(--rule); border-radius: 10px;
+      background: var(--surface); color: var(--ink);
+      box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+      font-size: 14px; line-height: 1.5;
+    }
+    .help::backdrop { background: rgb(0 0 0 / 0.25); }
+    .help h2 { font-size: 16px; margin: 0 0 8px; }
+    .help h3 { font-size: 13px; margin: 14px 0 4px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+    .help p, .help ul { margin: 0 0 8px; }
+    .help ul { padding-left: 20px; }
+    .help .note { font-size: 13px; }
+    .help .close { float: right; font-size: 12px; padding: 1px 8px; }
     .readout {
       position: sticky; top: 12px;
       padding: 10px 12px; margin-top: 18px;
@@ -188,7 +218,7 @@
     /* ═════════════════════════════════════════════════════════════
        3b. The samples panel (samples-panel.js)
        ═════════════════════════════════════════════════════════════ */
-    .samples-header { margin: 14px 0 6px; min-height: 1.4em; font-size: 14px; }
+    .samples-header { margin: 14px 0 6px; min-height: 1.4em; font-size: 14px; padding-right: 32px; }
     .samples-header button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
     /* Both / Losses / Gains: three buttons that act as one control */
     .show-filter { display: inline-flex; margin-left: 10px; vertical-align: 1px; }
@@ -290,7 +320,6 @@
 
   <!-- ── The story, then the chart ──────────────────────────── -->
   <p id="headline" class="headline"></p>
-  <p id="hint" class="hint"></p>
   <p id="error" class="error" hidden></p>
 
   <!-- ══ Each section is two columns: the panel on the left, its hover
@@ -300,6 +329,7 @@
   <!-- ── 1. Cohort plot + chromosome track | readout (recurrence-plot.js §7) ── -->
   <div class="viz">
     <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-cohort" aria-label="How to read the recurrence plot">?</button>
       <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome"></div>
 
       <!-- The chromosome track: ideogram → genes; drag to zoom (chrom-track.js) -->
@@ -313,6 +343,7 @@
   <!-- ── 2. Samples with calls in the window | their calls (samples-panel.js) ── -->
   <div class="viz">
     <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-samples" aria-label="How to read the samples panel">?</button>
       <div id="samples-header" class="samples-header"></div>
       <div id="samples" class="samples-panel" hidden></div>
     </div>
@@ -322,14 +353,91 @@
   <!-- ── 3. One sample's log2 evidence | the bin under the pointer (log2-panel.js) ── -->
   <div class="viz">
     <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-evidence" aria-label="How to read the log2 plot">?</button>
       <div id="evidence-header" class="samples-header"></div>
       <div id="evidence" class="evidence-panel" hidden></div>
     </div>
     <aside id="evidence-readout" class="readout" aria-live="polite" hidden></aside>
   </div>
 
-  <p id="denominator" class="note"></p>
-  <p id="annotation-source" class="note"></p>
+  <!-- ══ Help pop-ups: one per panel, opened by its "?" button ══════
+         Plain HTML so the words are easy to edit. main.js fills in the
+         two dynamic notes (#denominator, #annotation-source). ══ -->
+
+  <!-- ── Help 1: the recurrence plot and the chromosome track ── -->
+  <div id="help-cohort" class="help" popover>
+    <button type="button" class="close" popovertarget="help-cohort" popovertargetaction="hide">Close (Esc)</button>
+    <h2>The recurrence plot</h2>
+    <p>For every position along the genome: what share of samples has a copy-number
+      <span class="gain-text">gain</span> (up) or <span class="loss-text">loss</span> (down)
+      there. A tall step means many samples share that change — a candidate driver.</p>
+    <p id="denominator" class="note"></p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> for exact values: they appear in the table to the right.</li>
+      <li><b>Whole genome:</b> click a chromosome to open it.</li>
+      <li><b>On a chromosome:</b> drag across the track under the plot to zoom in. Slide the
+        small box on the top row to move along; drag its edges to resize it.</li>
+      <li><b>Esc</b> or the browser's Back button steps back.</li>
+    </ul>
+
+    <h3>The track under the plot</h3>
+    <p>Zoomed out, it's the chromosome's banding pattern (cytobands, darker = more
+      condensed DNA). As you zoom in, the bands shrink to a strip and genes take their place;
+      close in, you see exons and arrows for the strand. Protein-coding genes are labelled
+      first. Click a gene to zoom to it.</p>
+    <p id="annotation-source" class="note"></p>
+  </div>
+
+  <!-- ── Help 2: the samples panel ── -->
+  <div id="help-samples" class="help" popover>
+    <button type="button" class="close" popovertarget="help-samples" popovertargetaction="hide">Close (Esc)</button>
+    <h2>Samples in the window</h2>
+    <p>Each row is one sample with a counted call <b>anywhere in the window</b> you're looking
+      at above. Its bars are its calls on this chromosome:
+      <span class="swatch loss"></span>loss, <span class="swatch gain"></span>gain,
+      <span class="swatch hollow"></span>filtered (shown, not counted). Losses are listed first,
+      then gains, each sorted by where they start.</p>
+
+    <h3>The counts in the header</h3>
+    <p>"91 with a loss" counts samples with a loss <i>anywhere</i> in the window. "At most 89 at
+      one position" is the plot's highest step there. The list can be longer than the peak
+      (some losses miss the peak position), but never shorter.</p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Zoom or move</b> on the chromosome track and the list follows.</li>
+      <li><b>Both / Losses / Gains</b> choose which calls are listed.</li>
+      <li><b>Hover</b> a row: that sample's calls appear in the table to the right.</li>
+      <li><b>Click</b> a row to see its log2 evidence below; <kbd>↑</kbd> <kbd>↓</kbd> step through.</li>
+    </ul>
+  </div>
+
+  <!-- ── Help 3: the log2 evidence panel ── -->
+  <div id="help-evidence" class="help" popover>
+    <button type="button" class="close" popovertarget="help-evidence" popovertargetaction="hide">Close (Esc)</button>
+    <h2>One sample's log2 evidence</h2>
+    <p>The raw signal behind the calls. Each <span class="dot-key"></span>dot is a <b>bin</b>:
+      the log2 ratio of this sample's read depth to a normal reference. 0 means two copies;
+      above is more (gain), below is fewer (loss).</p>
+    <ul>
+      <li><span class="line-key" style="margin-left:0"></span><b>Segments</b>: the caller's
+        level for each stretch of similar bins.</li>
+      <li><span class="swatch gain"></span><span class="swatch loss"></span><b>Shading</b>: this
+        sample's own calls; <span class="swatch hollow"></span>filtered calls are outlined.</li>
+      <li>The scale is fixed at −2…+2 for every sample so they can be compared; ▲▼ mark bins
+        beyond it.</li>
+      <li><b>Purity</b> (in the header) is the share of tumour cells. Lower purity pulls the
+        dots towards 0, so a real loss can look shallow.</li>
+    </ul>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b>: the nearest bin, its segment and the call there appear in the table to the right.</li>
+      <li><kbd>↑</kbd> <kbd>↓</kbd> previous / next sample in the list; <b>Esc</b> closes it.</li>
+    </ul>
+  </div>
 
   <!-- ── Table view ─────────────────────────────────────────── -->
   <details>

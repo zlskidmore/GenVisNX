@@ -38,6 +38,9 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
   segment around it and the caller's call there appear in a fixed table to the right
   (it says "off the scale" for bins past ±2). Every panel now uses a side table instead
   of a floating tooltip.
+- **Click the "?"** in the top-right corner of any panel: a pop-up explains how to read
+  that plot (Esc, Close or a click outside dismisses it, without stepping back). The
+  sentences that used to sit on the page moved in there; the headers keep only a legend.
 
 ---
 
@@ -49,6 +52,7 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 | 2 | `web/cn-portal/js/main.js` §2h | When the list is recomputed (when the window changes), and the count check |
 | 3 | `web/cn-portal/js/samples-panel.js` | Rows can now hold both directions; no pin |
 | 3b | `web/cn-portal/js/log2-panel.js` | Hover writes the side table (`showIdleReadout` when the pointer leaves) |
+| 3c | `web/cn-portal/index.html` | The help pop-ups: plain HTML with the `popover` attribute, so no JS opens or closes them |
 | 4 | `web/cn-portal/js/recurrence-plot.js` §8 | Click only opens a chromosome; the selection drawing is gone |
 | 5 | `web/cn-portal/js/state.js` | `selection` replaced by `show: "both" \| "gain" \| "loss"` |
 | 6 | `web/cn-portal/test/cn-portal.test.mjs` | `membersInWindow` tests, and the demo-wide check (below) |
@@ -88,6 +92,7 @@ slide to end, so rows don't reshuffle under your hand.
 1. A loss call is `[100, 200)`. Is it listed for the window `[200, 300)`? For `[199, 300)`?
 2. Why can "with a loss" be larger than "at most N at one position", but never smaller?
 3. Why does a zoom wait for the brush's `"end"` event, while a slide uses `"brush"`?
+4. The keyboard handler returns early when a `.help:popover-open` exists. What would Esc do without that line?
 
 ---
 

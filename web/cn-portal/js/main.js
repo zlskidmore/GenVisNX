@@ -45,7 +45,6 @@ const el = {
   back: document.querySelector("#back"),
   reset: document.querySelector("#reset-zoom"),
   headline: document.querySelector("#headline"),
-  hint: document.querySelector("#hint"),
   chart: document.querySelector("#chart"),
   track: document.querySelector("#track"),
   trackTooltip: document.querySelector("#track-tooltip"),
@@ -153,6 +152,8 @@ async function main() {
   document.addEventListener("keydown", (event) => {
     // leave the keys alone while a dropdown or button has focus
     if (event.target.closest?.("select, input, textarea")) return;
+    // a help pop-up is open: the browser closes it on Esc; don't also step back
+    if (document.querySelector(".help:popover-open")) return;
     const state = store.get();
 
     if (event.key === "Escape") {
@@ -332,10 +333,9 @@ async function main() {
         ${button("both", "Both")}${button("loss", "Losses")}${button("gain", "Gains")}
       </span>
       ${mismatch ? `<div class="error">The plot shows more samples at one position than are listed. Please report this.</div>` : ""}
-      <div class="muted small">Each row is one sample; bars are its calls on ${state.chrom}
-        (<span class="swatch loss"></span>loss, <span class="swatch gain"></span>gain,
-        <span class="swatch hollow"></span>filtered, not counted). Zoom on the chromosome track to narrow the list.
-        Click a row for that sample's log2 evidence.</div>`;
+      <div class="muted small">
+        <span class="swatch loss"></span>loss <span class="swatch gain"></span>gain
+        <span class="swatch hollow"></span>filtered</div>`;
     for (const b of el.samplesHeader.querySelectorAll("[data-show]")) {
       b.addEventListener("click", () => store.set({ show: b.dataset.show }));
     }
@@ -408,10 +408,10 @@ async function main() {
         <span class="muted">· purity ${pct(evidence.purity)} · ${place}</span> ${close}
         <div class="muted small">
           <span class="dot-key"></span>bins
-          <span class="line-key"></span>segments (the caller's levels)
-          <span class="swatch gain"></span><span class="swatch loss"></span>shading = ${sampleId}'s own calls
-          <span class="swatch hollow"></span>filtered.
-          The scale is fixed at −2…+2 for every sample; ▲▼ = off the scale.</div>`;
+          <span class="line-key"></span>segments
+          <span class="swatch gain"></span><span class="swatch loss"></span>calls
+          <span class="swatch hollow"></span>filtered
+          ▲▼ off the scale</div>`;
       log2Panel.setData({ chromInfo, evidence, sampleId, calls });
     }
     el.evidenceHeader.querySelector("#close-sample")
@@ -435,9 +435,6 @@ async function main() {
     el.view.value = state.chrom ?? "";
     el.back.hidden = state.chrom === null;
     el.reset.hidden = state.chrom === null;
-    el.hint.textContent = state.chrom === null
-      ? "Hover for exact values. Click a chromosome to open it."
-      : "Drag across the chromosome under the plot to zoom; drag its small box to move. The samples below follow the window. Esc steps back.";
   }
 
   function renderText(state, caller, data) {
