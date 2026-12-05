@@ -35,7 +35,14 @@
 //      3. gain area above zero, loss area below
 //      4. zero line
 //      5. axes: chromosome names ⇄ Mb ticks (cross-fade with zoom level)
-//      6. hover line + an invisible rectangle that catches the mouse
+//      6. the selection: outline of the chosen step + a marker line
+//      7. hover line + an invisible rectangle that catches the mouse
+//
+//  CLICK vs DRAG (chromosome view)
+//    A click (pointer moves < 3 px) SELECTS: "who has a gain/loss exactly
+//    here?" Above zero asks about gains, below about losses. A drag PANS.
+//    They never get confused, because d3.zoom swallows the click that
+//    ends a drag.
 //
 //  THE Y-AXIS NEVER RESCALES WHEN YOU ZOOM
 //    Its limit is the cohort-wide maximum for the current caller. A 5% peak
@@ -44,7 +51,7 @@
 // ═════════════════════════════════════════════════════════════════
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
-import { chromAt, peakInRange } from "./data.js";
+import { chromAt, findRow, peakInRange } from "./data.js";
 import { reduceToPixels } from "./profile.js";
 
 
@@ -69,6 +76,7 @@ const pct = d3.format(".0%");                   // 0.183 → "18%"
 const mb = (bp) => d3.format(",.2f")(bp / 1e6);  // 140123456 → "140.12"
 const shortName = (chrom) => chrom.replace(/^chr/, "");
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const PLURAL = { gain: "gains", loss: "losses" };
 
 
 // ═════════════════════════════════════════════════════════════════
@@ -77,8 +85,13 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 //
 //  container  the <div> to draw into
 //  tooltip    the <div> used for the hover tooltip
-//  callbacks  { onChooseChrom(chrom), onZoom(domain) }: how the plot
-//             asks the page to change the state (it never changes it itself)
+//  callbacks  how the plot asks the page to change the state (it never
+//             changes it itself):
+//               onChooseChrom(chrom)        a chromosome was clicked (genome view)
+//               onZoom(domain)              the window was zoomed / panned
+//               onSelect({pos, direction})  a gain or loss was clicked (null = clear)
+//               onFrame({ x })              every redraw, so linked panels can
+//                                           follow the same x-axis frame by frame
 // ─────────────────────────────────────────────────────────────────
 export function createRecurrencePlot(container, tooltip, callbacks) {
 
@@ -100,6 +113,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
   const mbTitle = svg.append("text").attr("class", "axis-title");
   const gYAxis = svg.append("g").attr("class", "axis y");
   const gDirLabels = svg.append("g").attr("class", "dir-labels");
+  const gSelection = svg.append("g").attr("class", "selection");
   const hoverLine = svg.append("line").attr("class", "hover-line").style("display", "none");
   const overlay = svg.append("rect").attr("class", "overlay");
 
@@ -113,7 +127,12 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
   let size = null;               // { width, left, right, top, bottom }
   let animating = false;
 
-  const zoom = d3.zoom().on("zoom", onZoomEvent);
+  // clickDistance(3): moving less than 3 px still counts as a click
+  const zoom = d3.zoom().clickDistance(3).on("zoom", onZoomEvent);
+
+  // Other panels (e.g. the samples panel) whose scroll/drag should zoom
+  // and pan THIS axis too. See addZoomTarget() at the bottom.
+  const zoomTargets = [];
 
 
   // ═══════════════════════════════════════════════════════════════
@@ -134,7 +153,15 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
       blend: 1,
     };
 
-    const canAnimate = animate && shown && !reduceMotion.matches;
+    // Only animate if the picture actually moves. (A new selection, for
+    // example, changes the marker but not the window or the profile.)
+    const changed = shown && (
+      shown.domain[0] !== next.domain[0] || shown.domain[1] !== next.domain[1] ||
+      shown.rec !== next.rec || shown.yMax !== next.yMax
+    );
+    let canAnimate = animate && shown !== null && !reduceMotion.matches;
+    if (!changed && !animating) canAnimate = false;   // nothing moves: just redraw
+    // (if we're mid-flight, a new target re-aims the animation smoothly)
     if (!canAnimate) {
       svg.interrupt("view");     // stop any running animation
       animating = false;
@@ -181,7 +208,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     target = next;
     animating = true;
     hideHover();
-    overlay.on(".zoom", null);                   // no zooming mid-flight
+    for (const target of [overlay, ...zoomTargets]) target.on(".zoom", null);   // no zooming mid-flight
 
     // ── 4a. The path between the two windows ─────────────────────
     //   interpolateZoom works on [centre x, centre y, width]. We only
@@ -261,6 +288,10 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     drawChromLabels(visible, x, bottom, genomeness);
     drawMbAxis(focus, frame.domain, bottom, 1 - genomeness);
     drawYAxis(y, left, top, bottom);
+    drawSelection(frame, x, y);
+
+    // Tell linked panels where everything is on this frame
+    callbacks.onFrame?.({ x, left, right });
   }
 
 
@@ -435,6 +466,53 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
   }
 
 
+  // 6g. The selection: outline the selected step, mark the exact position
+  //     The step is the recurrence row containing the position; every
+  //     sample in the list below covers that whole step.
+  function drawSelection(frame, x, y) {
+    const state = page.state;
+    const sel = state.chrom !== null ? state.selection : null;
+    const info = sel && page.data.manifest.chromosomes.find((c) => c.chrom === state.chrom);
+    const cols = info && frame.rec.chromosomes[info.chrom];
+    const row = cols ? findRow(cols, sel.pos) : -1;
+
+    const marks = [];
+    if (sel) {
+      const n = row >= 0 ? cols[sel.direction][row] : 0;
+      const sign = sel.direction === "gain" ? 1 : -1;
+      marks.push({
+        direction: sel.direction,
+        px: x(info.offset + sel.pos),
+        x0: row >= 0 ? x(info.offset + cols.start[row]) : 0,
+        x1: row >= 0 ? x(info.offset + cols.end[row]) : 0,
+        yTop: y(sign * n / frame.n),
+        y0: y(0),
+      });
+    }
+
+    // One <g> per selection (0 or 1), with a step outline, line and dot
+    const g = gSelection.selectAll("g.mark").data(marks).join((enter) => {
+      const m = enter.append("g").attr("class", "mark");
+      m.append("rect").attr("class", "step");
+      m.append("line").attr("class", "pin");
+      m.append("circle").attr("r", 4);
+      return m;
+    });
+    g.attr("class", (d) => `mark ${d.direction}`);
+    g.select("rect.step")
+      .attr("x", (d) => Math.max(size.left, d.x0))
+      .attr("width", (d) => Math.max(1, Math.min(size.right, d.x1) - Math.max(size.left, d.x0)))
+      .attr("y", (d) => Math.min(d.yTop, d.y0))
+      .attr("height", (d) => Math.abs(d.y0 - d.yTop));
+    g.select("line.pin")
+      .attr("x1", (d) => d.px).attr("x2", (d) => d.px)
+      .attr("y1", size.top).attr("y2", size.bottom);
+    g.select("circle")
+      .attr("cx", (d) => d.px).attr("cy", (d) => d.yTop);
+    g.style("display", (d) => (d.px < size.left || d.px > size.right ? "none" : null));
+  }
+
+
   // ─────────────────────────────────────────────────────────────
   //  7. Hover: pixel → position → the exact interval(s) underneath
   // ─────────────────────────────────────────────────────────────
@@ -487,7 +565,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
 
     // ── Tooltip text ─────────────────────────────────────────────
     const line = (dir, peak) => {
-      if (peak.n === 0) return `<div class="row muted">No ${dir}s reported here</div>`;
+      if (peak.n === 0) return `<div class="row muted">No ${PLURAL[dir]} reported here</div>`;
       return `
         <div class="row"><span class="swatch ${dir}"></span>
           <b>${pct(peak.n / n)} ${dir}</b>
@@ -502,6 +580,9 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
       ${pixelBp > 50_000
         ? `<div class="hint">This pixel spans ${mb(pixelBp)} Mb; showing its highest values.
            ${page.state.chrom === null ? "Click to open the chromosome." : "Scroll to zoom in."}</div>`
+        : ""}
+      ${page.state.chrom !== null
+        ? `<div class="hint">Click above the line for gains, below for losses, to list the samples.</div>`
         : ""}`;
     tooltip.hidden = false;
 
@@ -519,16 +600,39 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
 
 
   // ─────────────────────────────────────────────────────────────
-  //  8. Click: in genome view, open the chromosome under the cursor
-  //     (In chromosome view a click will select a position in the
-  //      next branch; for now it does nothing, so dragging to pan is
-  //      never mistaken for a click.)
+  //  8. Click
+  //       genome view      open the chromosome under the cursor
+  //       chromosome view  select a position + direction
   // ─────────────────────────────────────────────────────────────
   function onClick(event) {
-    if (animating || page.state.chrom !== null) return;
-    const [px] = d3.pointer(event, svg.node());
+    if (animating) return;
+    const [px, py] = d3.pointer(event, svg.node());
     const where = locate(px);
-    if (where) callbacks.onChooseChrom(where.chrom);
+    if (!where) return;
+
+    if (page.state.chrom === null) {
+      callbacks.onChooseChrom(where.chrom);
+      return;
+    }
+
+    // ── Which question? Above the zero line → gains, below → losses ─
+    const y = d3.scaleLinear([-shown.yMax, shown.yMax], [size.bottom, size.top]);
+    const direction = py < y(0) ? "gain" : "loss";
+
+    // ── Snap to what's DRAWN in this pixel ───────────────────────
+    //   One pixel can span ~200 kb. The plot shows the highest step in
+    //   it, so a click selects inside that step: what you see is what
+    //   you get, even for a narrow peak.
+    const cols = shown.rec.chromosomes[where.chrom];
+    const peak = peakInRange(cols, direction, where.lo, where.hi);
+    if (peak.n === 0) {
+      callbacks.onSelect(null);                  // clicked on nothing: clear
+      return;
+    }
+    const exact = Math.floor(d3.scaleLinear(shown.domain, [size.left, size.right]).invert(px))
+      - page.data.manifest.chromosomes.find((c) => c.chrom === where.chrom).offset;
+    const pos = Math.max(peak.start, Math.min(peak.end - 1, exact));
+    callbacks.onSelect({ pos, direction });
   }
 
 
@@ -552,8 +656,9 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
       .on("pointerleave", onPointerLeave)
       .on("click", onClick);
 
+    const targets = [overlay, ...zoomTargets];
     if (inGenome) {
-      overlay.on(".zoom", null);                 // switch zoom off
+      for (const target of targets) target.on(".zoom", null);   // switch zoom off
       return;
     }
 
@@ -563,10 +668,11 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
 
     zoom
       .scaleExtent([1, focusInfo.length / MIN_WINDOW_BP])   // whole chromosome → 20 kb
-      .extent([[left, top], [right, bottom]])
-      .translateExtent([[left, top], [right, bottom]])      // can't pan off the ends
+      // x-range of every target is the same; y doesn't matter (we only use x)
+      .extent([[left, 0], [right, HEIGHT]])
+      .translateExtent([[left, -Infinity], [right, Infinity]])   // can't pan off the ends
       .filter((event) => !event.button && event.type !== "dblclick");
-    overlay.call(zoom);
+    for (const target of targets) target.call(zoom);
 
     // Make d3.zoom's idea of the transform match the window on screen,
     // so the next scroll continues from the right place.
@@ -578,7 +684,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     const transform = d3.zoomIdentity.translate(left - k * baseX(d0), 0).scale(k);
 
     applyingState = true;
-    overlay.call(zoom.transform, transform);
+    for (const target of targets) target.call(zoom.transform, transform);
     applyingState = false;
   }
 
@@ -593,5 +699,15 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     callbacks.onZoom([d0, d1]);
   }
 
-  return { update };
+  // ─────────────────────────────────────────────────────────────
+  //  10. Linked panels
+  //      addZoomTarget(selection): scrolling / dragging on that element
+  //      zooms and pans this plot's axis (and so every linked panel).
+  // ─────────────────────────────────────────────────────────────
+  function addZoomTarget(selection) {
+    zoomTargets.push(selection);
+    if (page) setUpInteraction();
+  }
+
+  return { update, addZoomTarget };
 }

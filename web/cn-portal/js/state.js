@@ -9,6 +9,8 @@
 //        caller: "cnvkit",            which caller's calls are counted
 //        chrom:  "chr7" | null,       null = whole-genome view
 //        domain: [start, end] | null, visible window on that chromosome (bp)
+//        selection: { pos, direction }  the question being asked:
+//                   | null               "who has a <direction> at <pos>?"
 //      }
 //
 //    Drawing code never keeps its own copy of these. It reads the state
@@ -16,12 +18,12 @@
 //    dropdown, zooming, the Back button) calls store.set({...}).
 //    Then all subscribers redraw.
 //
-//    Next branch, this grows `selection` (the clicked position) and
-//    `sample`, and the three panels share it the same way.
+//    The selection is a POSITION, not pixels: zooming and panning never
+//    change the question, only how it's drawn. Next branch adds `sample`.
 //
 //  THE URL
 //    The state is also written into the address bar, e.g.
-//      #caller=cnvkit&chr=chr7&x=138.500-142.300
+//      #caller=cnvkit&chr=chr7&x=138.500-142.300&sel=loss@140312000
 //    so a link reopens the exact view, and Back/Forward work.
 //    (x is in Mb with 3 decimals, i.e. to the nearest kb)
 // ═════════════════════════════════════════════════════════════════
@@ -66,6 +68,10 @@ export function stateToHash(state) {
       const [a, b] = state.domain;
       parts.push(`x=${(a / MB).toFixed(3)}-${(b / MB).toFixed(3)}`);
     }
+    if (state.selection) {
+      // exact base pair, so a shared link asks exactly the same question
+      parts.push(`sel=${state.selection.direction}@${state.selection.pos}`);
+    }
   }
   return "#" + parts.join("&");
 }
@@ -81,7 +87,7 @@ export function hashToState(hash, manifest) {
 
   // ── chromosome ───────────────────────────────────────────────
   const chromInfo = manifest.chromosomes.find((c) => c.chrom === params.get("chr"));
-  if (!chromInfo) return { caller, chrom: null, domain: null };
+  if (!chromInfo) return { caller, chrom: null, domain: null, selection: null };
 
   // ── window (default: the whole chromosome) ───────────────────
   let domain = [0, chromInfo.length];
@@ -89,5 +95,11 @@ export function hashToState(hash, manifest) {
   if (x && x.length === 2 && x.every(Number.isFinite) && x[0] < x[1]) {
     domain = [Math.max(0, x[0]), Math.min(chromInfo.length, x[1])];
   }
-  return { caller, chrom: chromInfo.chrom, domain };
+  // ── selection, e.g. "loss@140312000" ─────────────────────────
+  let selection = null;
+  const match = /^(gain|loss)@(\d+)$/.exec(params.get("sel") ?? "");
+  if (match && Number(match[2]) < chromInfo.length) {
+    selection = { direction: match[1], pos: Number(match[2]) };
+  }
+  return { caller, chrom: chromInfo.chrom, domain, selection };
 }

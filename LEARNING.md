@@ -78,7 +78,8 @@ git switch main && git merge --no-ff cn/records   # accept it
 |---|---|---|
 | `cn/records` | [docs/branches/01-cn-records.md](docs/branches/01-cn-records.md) | ready for review |
 | `web/cn-portal-genome` | [docs/branches/02-cn-portal-genome.md](docs/branches/02-cn-portal-genome.md) | ready for review (built on `cn/records`) |
-| `web/cn-portal-linked` | – | next: click a peak → samples → log2 evidence |
+| `web/cn-portal-select` | [docs/branches/03-cn-portal-select.md](docs/branches/03-cn-portal-select.md) | ready for review (built on the one above) |
+| `web/cn-portal-sample` | – | next: click a sample → its log2 bins and segments |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

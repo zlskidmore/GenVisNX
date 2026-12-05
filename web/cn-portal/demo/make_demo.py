@@ -10,6 +10,9 @@
      web/cn-portal/data/demo/manifest.json            who, which callers, N
      web/cn-portal/data/demo/recurrence/cnvkit.json   gain/loss counts
      web/cn-portal/data/demo/recurrence/dragen.json
+     web/cn-portal/data/demo/calls/<caller>/<chrom>.json
+                                                      every original call, for the
+                                                      "which samples?" panel
 
    NOTHING here is real data. The events are planted so the plot
    has a story to find (see PLANTED below).
@@ -245,6 +248,24 @@ def self_check(rng, rec, groups, n_checks=300):
 # ═════════════════════════════════════════════════════════════════
 #  4. Write the files the page reads
 # ═════════════════════════════════════════════════════════════════
+def write_calls(caller_id, calls):
+    """One file per chromosome with EVERY call (filtered ones too), columnar:
+        { sample_id: [...], start: [...], end: [...], direction: [...], filter: [...] }
+    The page decides what counts, using the same rule as the counting above."""
+    folder = OUT_DIR / "calls" / caller_id
+    folder.mkdir(parents=True, exist_ok=True)
+    by_chrom = defaultdict(list)
+    for c in calls:
+        by_chrom[c["chrom"]].append(c)
+    for chrom in CHROM_LENGTHS:
+        rows = sorted(by_chrom.get(chrom, []), key=lambda c: (c["start"], c["sample_id"]))
+        cols = {key: [c[key] for c in rows] for key in ["sample_id", "start", "end", "direction", "filter"]}
+        (folder / f"{chrom}.json").write_text(json.dumps(cols, separators=(",", ":")))
+
+
+# ═════════════════════════════════════════════════════════════════
+#  5. Main
+# ═════════════════════════════════════════════════════════════════
 def main():
     rng = random.Random(SEED)
     samples, truth = make_truth(rng)
@@ -279,11 +300,13 @@ def main():
         path = OUT_DIR / "recurrence" / f"{caller_id}.json"
         path.write_text(json.dumps({"caller": caller_id, "n_profiled": len(profiled),
                                     "chromosomes": rec}, separators=(",", ":")))
+        write_calls(caller_id, calls)
         manifest["callers"].append({
             "id": caller_id, "label": label,
             "n_profiled": len(profiled), "n_failed": len(failed),
             "n_calls": len(calls),
             "recurrence": f"recurrence/{caller_id}.json",
+            "calls": f"calls/{caller_id}/{{chrom}}.json",     # {chrom} is filled in by the page
         })
         n_intervals = sum(len(c["start"]) for c in rec.values())
         print(f"{label:7s} {len(profiled)} profiled, {len(calls)} calls, "

@@ -8,6 +8,7 @@
 //    profile.js          one value per pixel (pure, tested)
 //    state.js            the store + the URL hash
 //    recurrence-plot.js  the D3 drawing, hover, click and zoom
+//    samples-panel.js    the samples behind a clicked peak (shares the x-axis)
 //
 //  HOW A CHANGE FLOWS
 //
@@ -17,9 +18,13 @@
 //                         └─► URL hash      └─ (nothing keeps its own copy)
 // ═════════════════════════════════════════════════════════════════
 
-import { manifestUrl, loadManifest, loadRecurrence, cohortMaxFraction, niceCeil, chromosomePeaks } from "./data.js";
+import {
+  manifestUrl, loadManifest, loadRecurrence, loadCalls,
+  cohortMaxFraction, niceCeil, chromosomePeaks, findRow, membersAt,
+} from "./data.js";
 import { createStore, stateToHash, hashToState } from "./state.js";
 import { createRecurrencePlot } from "./recurrence-plot.js";
+import { createSamplesPanel } from "./samples-panel.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -41,10 +46,14 @@ const el = {
   tableBody: document.querySelector("#peaks tbody"),
   tableCaption: document.querySelector("#peaks caption"),
   error: document.querySelector("#error"),
+  samplesHeader: document.querySelector("#samples-header"),
+  samples: document.querySelector("#samples"),
+  samplesTooltip: document.querySelector("#samples-tooltip"),
 };
 
 const pct = (fraction) => `${Math.round(fraction * 100)}%`;
 const mb = (bp) => (bp / 1e6).toFixed(1);
+const PLURAL = { gain: "gains", loss: "losses" };
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -70,27 +79,42 @@ async function main() {
   // ── 2c. The store, starting from whatever the URL says ─────────
   const store = createStore(hashToState(location.hash, manifest));
 
-  // ── 2d. The plot. It asks for changes; it never makes them. ────
+  // ── 2d. The panels. They ask for changes; they never make them. ─
+  const samplesPanel = createSamplesPanel(el.samples, el.samplesTooltip);
+
   const plot = createRecurrencePlot(el.chart, el.tooltip, {
     onChooseChrom: (chrom) => openChrom(chrom),
     onZoom: (domain) => store.set({ domain }, "replace"),
+    onSelect: (selection) => store.set({ selection }),
+    // every frame the plot draws, the samples panel follows the same x-axis
+    onFrame: (frame) => samplesPanel.drawWindow(frame),
   });
 
+  // Scrolling / dragging over the samples panel zooms the plot too
+  plot.addZoomTarget(samplesPanel.overlay);
+
+  // Opening (or leaving) a chromosome clears the selection
   function openChrom(chrom) {
-    if (!chrom) return store.set({ chrom: null, domain: null });
+    if (!chrom) return store.set({ chrom: null, domain: null, selection: null });
     const info = manifest.chromosomes.find((c) => c.chrom === chrom);
-    store.set({ chrom, domain: [0, info.length] });
+    store.set({ chrom, domain: [0, info.length], selection: null });
   }
 
   // ── 2e. Controls → store ───────────────────────────────────────
   el.caller.addEventListener("change", () => store.set({ caller: el.caller.value }));
   el.view.addEventListener("change", () => openChrom(el.view.value || null));
   el.back.addEventListener("click", () => openChrom(null));
-  el.reset.addEventListener("click", () => openChrom(store.get().chrom));
+  // Reset zoom keeps the selection: it only changes the window
+  el.reset.addEventListener("click", () => {
+    const info = manifest.chromosomes.find((c) => c.chrom === store.get().chrom);
+    store.set({ domain: [0, info.length] });
+  });
 
-  // Keyboard: Esc goes back to the whole genome
+  // Keyboard: Esc clears the selection first, then goes back to the genome
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && store.get().chrom) openChrom(null);
+    if (event.key !== "Escape") return;
+    if (store.get().selection) store.set({ selection: null });
+    else if (store.get().chrom) openChrom(null);
   });
 
   // ── 2f. Store → URL ────────────────────────────────────────────
@@ -147,6 +171,66 @@ async function main() {
     plot.update(state, data, { animate });
     renderControls(state);
     renderText(state, caller, data);
+    await renderSamples(state, caller, data);
+  }
+
+
+  // ─────────────────────────────────────────────────────────────
+  //  2h. The samples behind the selection
+  //
+  //   The count on the plot comes from the recurrence file. The list
+  //   comes from the original calls. They're computed separately, so
+  //   we compare them every time: if they ever differ, say so loudly
+  //   rather than show a list that doesn't match the number.
+  // ─────────────────────────────────────────────────────────────
+  let shownSelectionKey = null;
+
+  async function renderSamples(state, caller, data) {
+    const sel = state.chrom ? state.selection : null;
+    const key = sel && `${state.caller}|${state.chrom}|${sel.direction}|${sel.pos}|${el.samples.clientWidth}`;
+    if (key === shownSelectionKey && key !== null) return;     // nothing new (e.g. just zooming)
+    shownSelectionKey = key;
+
+    if (!sel) {
+      samplesPanel.setData(null);
+      el.samplesHeader.innerHTML = state.chrom
+        ? `<span class="muted">Click a gain (above the line) or a loss (below it) to list the samples behind it.</span>`
+        : "";
+      return;
+    }
+
+    const chromInfo = manifest.chromosomes.find((c) => c.chrom === state.chrom);
+    const calls = await loadCalls(manifest, state.caller, state.chrom);
+    if (key !== shownSelectionKey) return;                      // a newer selection arrived meanwhile
+
+    const members = membersAt(calls, sel.pos, sel.direction);
+
+    // ── The check: plotted count vs. length of the list ──────────
+    const cols = data.recurrence.chromosomes[state.chrom];
+    const row = findRow(cols, sel.pos);
+    const plotted = row >= 0 ? cols[sel.direction][row] : 0;
+    const n = caller.n_profiled;
+    const mismatch = plotted !== members.length;
+    if (mismatch) {
+      console.error(`Count mismatch at ${state.chrom}:${sel.pos} ${sel.direction}: plot=${plotted}, list=${members.length}`);
+    }
+
+    const where = `${state.chrom}:${sel.pos.toLocaleString()}`;
+    const step = row >= 0
+      ? `<span class="muted"> · the same ${members.length} cover ${mb(cols.start[row])}–${mb(cols.end[row])} Mb</span>`
+      : "";
+    el.samplesHeader.innerHTML = `
+      <b>${members.length}/${n} samples</b> reported a
+      <span class="${sel.direction}-text">${sel.direction}</span> at <b>${where}</b>
+      (${pct(members.length / n)})${step}
+      <button id="clear-selection" type="button">Clear (Esc)</button>
+      ${mismatch ? `<div class="error">The plot says ${plotted} but ${members.length} samples were found. Please report this.</div>` : ""}
+      <div class="muted small">Each row is one sample; bars are its ${sel.direction} calls on ${state.chrom}.
+        Solid = covers the selected position, lighter = its other ${PLURAL[sel.direction]}, outlined = filtered (not counted).</div>`;
+    el.samplesHeader.querySelector("#clear-selection")
+      .addEventListener("click", () => store.set({ selection: null }));
+
+    samplesPanel.setData({ chromInfo, calls, members, direction: sel.direction, pos: sel.pos });
   }
 
   render();
@@ -162,7 +246,7 @@ async function main() {
     el.reset.hidden = state.chrom === null;
     el.hint.textContent = state.chrom === null
       ? "Hover for exact values. Click a chromosome to open it."
-      : "Scroll or pinch to zoom, drag to pan. Esc returns to the whole genome.";
+      : "Click a gain or loss to list its samples. Scroll or pinch to zoom, drag to pan. Esc steps back.";
   }
 
   function renderText(state, caller, data) {
@@ -180,7 +264,7 @@ async function main() {
     } else {
       const p = peaks.find((row) => row.chrom === state.chrom);
       const part = (dir, peak) => peak.n === 0
-        ? `no ${dir}s`
+        ? `no ${PLURAL[dir]}`
         : `<span class="${dir}-text">${dir}</span> peaks at ${pct(peak.n / n)} ` +
           `(${mb(peak.start)}–${mb(peak.end)} Mb)`;
       el.headline.innerHTML = `On <b>${state.chrom}</b>, ${part("gain", p.gain)}; ${part("loss", p.loss)}.`;

@@ -170,3 +170,82 @@ export function chromosomePeaks(recurrence, chromosomes) {
     };
   });
 }
+
+
+// ═════════════════════════════════════════════════════════════════
+//  6. The calls behind a peak (the drill-down)
+// ═════════════════════════════════════════════════════════════════
+//
+//  calls/<caller>/<chrom>.json holds EVERY call on one chromosome,
+//  columnar:  { sample_id, start, end, direction, filter }  (all arrays)
+//
+//  "Which samples make up the peak at this position?" is answered from
+//  these ORIGINAL calls, not from the recurrence counts. The two are
+//  computed independently, so if they ever disagree, something is wrong,
+//  and the page says so (see main.js).
+// ─────────────────────────────────────────────────────────────────
+
+const callsCache = new Map();
+
+export async function loadCalls(manifest, callerId, chrom) {
+  const key = `${callerId}/${chrom}`;
+  if (!callsCache.has(key)) {
+    const caller = manifest.callers.find((c) => c.id === callerId);
+    const url = new URL(caller.calls.replace("{chrom}", chrom), manifest.baseUrl);
+    callsCache.set(key, fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
+      return r.json();
+    }));
+  }
+  return callsCache.get(key);
+}
+
+// ── THE counting rule, the same one the engine uses (is_counted_expr):
+//    passed its filter (PASS or empty) AND is a gain or a loss
+export function isCounted(calls, i) {
+  const passed = calls.filter[i] === null || calls.filter[i] === "PASS";
+  return passed && (calls.direction[i] === "gain" || calls.direction[i] === "loss");
+}
+
+/**
+ * The samples with a COUNTED call in `direction` covering `pos`.
+ *
+ *   covering means  start ≤ pos < end   (half-open, like everything else)
+ *
+ * Returns one entry per sample (a sample with two overlapping calls is
+ * still ONE sample), sorted so similar breakpoints sit together:
+ *   [{ sample_id, covering: [call indices], calls: [call indices] }, ...]
+ *
+ *   covering  the counted calls that contain pos (usually one)
+ *   calls     ALL of this sample's calls in this direction on the
+ *             chromosome, filtered ones included (drawn faintly)
+ */
+export function membersAt(calls, pos, direction) {
+  // ── 1. Who covers pos? ───────────────────────────────────────
+  const covering = new Map();                    // sample_id → [indices]
+  for (let i = 0; i < calls.start.length; i++) {
+    if (!isCounted(calls, i) || calls.direction[i] !== direction) continue;
+    if (calls.start[i] <= pos && pos < calls.end[i]) {
+      const id = calls.sample_id[i];
+      if (!covering.has(id)) covering.set(id, []);
+      covering.get(id).push(i);
+    }
+  }
+
+  // ── 2. Everything else those samples called in this direction ──
+  const members = [...covering.keys()].map((id) => ({ sample_id: id, covering: covering.get(id), calls: [] }));
+  const byId = new Map(members.map((m) => [m.sample_id, m]));
+  for (let i = 0; i < calls.start.length; i++) {
+    const m = byId.get(calls.sample_id[i]);
+    if (m && calls.direction[i] === direction) m.calls.push(i);
+  }
+
+  // ── 3. Sort: by where the covering call starts, then where it ends
+  //       Shared breakpoints line up; broad and focal events separate.
+  const startOf = (m) => Math.min(...m.covering.map((i) => calls.start[i]));
+  const endOf = (m) => Math.max(...m.covering.map((i) => calls.end[i]));
+  members.sort((a, b) =>
+    startOf(a) - startOf(b) || endOf(a) - endOf(b) || a.sample_id.localeCompare(b.sample_id)
+  );
+  return members;
+}

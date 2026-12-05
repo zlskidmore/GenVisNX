@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction } from "../js/data.js";
+import { findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction, membersAt } from "../js/data.js";
 import { reduceToPixels } from "../js/profile.js";
 import { stateToHash, hashToState } from "../js/state.js";
 
@@ -77,12 +77,13 @@ test("URL hash round trip", () => {
     callers: [{ id: "cnvkit" }, { id: "dragen" }],
     chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
   };
-  const state = { caller: "dragen", chrom: "chr7", domain: [138500000, 142300000] };
+  const state = { caller: "dragen", chrom: "chr7", domain: [138500000, 142300000],
+                  selection: { direction: "loss", pos: 140312000 } };
   assert.deepEqual(hashToState(stateToHash(state), manifest), state);
 
   // Junk falls back to safe defaults
   assert.deepEqual(hashToState("#caller=nope&chr=chr99", manifest),
-                   { caller: "cnvkit", chrom: null, domain: null });
+                   { caller: "cnvkit", chrom: null, domain: null, selection: null });
 });
 
 
@@ -107,5 +108,57 @@ for (const caller of manifest.callers) {
       }
     }
     assert.ok(cohortMaxFraction(rec, caller.n_profiled) <= 1);
+  });
+}
+
+
+// ═════════════════════════════════════════════════════════════════
+//  The drill-down: membersAt must agree with the recurrence counts
+// ═════════════════════════════════════════════════════════════════
+
+// The worked example as calls, plus two traps:
+//   A has a second, overlapping gain (still ONE sample)
+//   C has a gain that was FILTERED (never counted)
+const CALLS = {
+  sample_id: ["A", "B", "A", "C"],
+  start:     [10, 25, 29, 40],
+  end:       [40, 50, 35, 60],
+  direction: ["gain", "gain", "gain", "gain"],
+  filter:    ["PASS", "PASS", "PASS", "lowQual"],
+};
+
+test("membersAt: the worked example", () => {
+  const ids = (pos) => membersAt(CALLS, pos, "gain").map((m) => m.sample_id);
+  assert.deepEqual(ids(30), ["A", "B"]);     // A once, despite two calls
+  assert.deepEqual(ids(40), ["B"]);          // A ends at 40; C is filtered
+  assert.deepEqual(ids(50), []);             // B's end is excluded
+  assert.deepEqual(membersAt(CALLS, 30, "loss"), []);
+});
+
+test("membersAt: keeps every call of a member for drawing", () => {
+  const a = membersAt(CALLS, 30, "gain").find((m) => m.sample_id === "A");
+  assert.deepEqual(a.covering, [0, 2]);
+  assert.deepEqual(a.calls, [0, 2]);
+});
+
+// The key guarantee: for EVERY recurrence row in the demo, the number on
+// the plot equals the length of the sample list, at both ends of the row.
+for (const caller of manifest.callers) {
+  test(`demo ${caller.id}: plotted count == sample list length, everywhere`, () => {
+    const rec = JSON.parse(readFileSync(new URL(caller.recurrence, DEMO)));
+    let checked = 0;
+    for (const [chrom, cols] of Object.entries(rec.chromosomes)) {
+      const calls = JSON.parse(readFileSync(new URL(caller.calls.replace("{chrom}", chrom), DEMO)));
+      for (let i = 0; i < cols.start.length; i++) {
+        for (const dir of ["gain", "loss"]) {
+          for (const pos of [cols.start[i], cols.end[i] - 1]) {
+            assert.equal(membersAt(calls, pos, dir).length, cols[dir][i],
+              `${chrom}:${pos} ${dir}`);
+            checked++;
+          }
+        }
+      }
+    }
+    assert.ok(checked > 10000);
   });
 }

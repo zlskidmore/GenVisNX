@@ -279,7 +279,8 @@ Branches 2 and 3 are independent and can be reviewed in either order.
 test data. The web branches now come first: `web/cn-portal-genome` (done, using the
 synthetic cohort from `web/cn-portal/demo/make_demo.py`) and then `web/cn-portal-linked`.
 The engine branches (2–4) follow and replace the demo files with tested output in the
-same JSON shape, so the page shouldn't need to change.
+same JSON shape, so the page shouldn't need to change. `web/cn-portal-linked` was then split in two: `web/cn-portal-select`
+(click → exact sample list, done) and `web/cn-portal-sample` (log2 evidence, next).
 
 ---
 
