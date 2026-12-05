@@ -240,6 +240,9 @@
     .hover-row { fill: var(--ink); opacity: 0.08; pointer-events: none; }
     .swatch.hollow { background: none; border: 1.5px solid var(--ink-2); }
     .overlay.pickable { cursor: pointer; }
+    /* the samples and log2 panels can be grabbed and dragged sideways */
+    svg.samples .overlay, svg.log2 .overlay { cursor: grab; }
+    svg.grabbing, svg.grabbing .overlay { cursor: grabbing; }
     .chosen-row { pointer-events: none; }
     .chosen-row .band { fill: var(--ink); fill-opacity: 0.12; }
     .chosen-row .mark { fill: var(--ink); }
@@ -407,6 +410,8 @@
 
     <h3>Using it</h3>
     <ul>
+      <li><b>Drag the rows sideways</b> to move along the chromosome; everything above and
+        below moves with you, and the list updates when you let go.</li>
       <li><b>Zoom or move</b> on the chromosome track and the list follows.</li>
       <li><b>Both / Losses / Gains</b> choose which calls are listed.</li>
       <li><b>Hover</b> a row: that sample's calls appear in the table to the right.</li>
@@ -434,6 +439,7 @@
 
     <h3>Using it</h3>
     <ul>
+      <li><b>Drag sideways</b> to move along the chromosome; the plots above move with you.</li>
       <li><b>Hover</b>: the nearest bin, its segment and the call there appear in the table to the right.</li>
       <li><kbd>↑</kbd> <kbd>↓</kbd> previous / next sample in the list; <b>Esc</b> closes it.</li>
     </ul>

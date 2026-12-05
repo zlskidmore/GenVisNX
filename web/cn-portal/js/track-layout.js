@@ -10,6 +10,7 @@
 //    • which genes overlap the window?                   visibleGenes()
 //    • which row does each gene go in, without overlaps? packGenes()
 //    • is a brushed window allowed?                      clampWindow()
+//    • where does a dragged (panned) window land?        shiftWindow()
 // ═════════════════════════════════════════════════════════════════
 
 
@@ -114,4 +115,21 @@ export function clampWindow([a, b], length, minBp = MIN_WINDOW_BP) {
     lo = Math.max(0, hi - minBp);
   }
   return [Math.round(lo), Math.round(hi)];
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  5. A panned window: the same width, slid along the chromosome
+// ─────────────────────────────────────────────────────────────────
+//
+//      before      [=====]
+//      by +300        →  [=====]
+//      at the end              [=====]|   stops, never shrinks
+//
+//  Dragging the plot to the RIGHT shows what's to the LEFT, so the
+//  caller passes a negative `by` for a rightward drag.
+export function shiftWindow([lo, hi], by, length) {
+  const width = hi - lo;
+  const start = Math.max(0, Math.min(length - width, lo + by));   // keep it on the chromosome
+  return [Math.round(start), Math.round(start + width)];
 }

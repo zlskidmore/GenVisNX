@@ -45,6 +45,7 @@
 // ═════════════════════════════════════════════════════════════════
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
+import { enableDragPan } from "./drag-pan.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -63,7 +64,7 @@ const mb = (bp) => d3.format(",.2f")(bp / 1e6);
 const length = (bp) => (bp >= 1e6 ? `${d3.format(",.1f")(bp / 1e6)} Mb` : `${d3.format(",")(Math.round(bp / 1e3))} kb`);
 
 
-export function createSamplesPanel(container, readout, { onPick } = {}) {
+export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
 
   // ── 1. SVG layers (created once) ─────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "samples");
@@ -81,6 +82,10 @@ export function createSamplesPanel(container, readout, { onPick } = {}) {
   let x = null;           // the plot's current x-scale (genome bp → px)
   let layout = null;      // { width, rowH, height }
   let chosen = null;      // sample id whose evidence is open, or null
+
+  // Grab the rows and drag sideways to move along the chromosome
+  // (a short press is still a click on a row: see drag-pan.js)
+  if (onPan) enableDragPan(overlay, { getView: () => data && { x, chromInfo: data.chromInfo }, onPan });
 
 
   // ═══════════════════════════════════════════════════════════════

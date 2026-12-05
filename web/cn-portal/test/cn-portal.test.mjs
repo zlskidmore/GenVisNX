@@ -15,7 +15,7 @@ import {
 } from "../js/data.js";
 import { reduceToPixels } from "../js/profile.js";
 import { stateToHash, hashToState } from "../js/state.js";
-import { geneness, visibleGenes, packGenes, clampWindow, MIN_WINDOW_BP } from "../js/track-layout.js";
+import { geneness, visibleGenes, packGenes, clampWindow, shiftWindow, MIN_WINDOW_BP } from "../js/track-layout.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -317,4 +317,10 @@ test("clampWindow: inside the chromosome, never narrower than the minimum", () =
   assert.deepEqual(clampWindow([-5e5, 2e6], 1e6), [0, 1e6]);                    // clipped to the ends
   assert.deepEqual(clampWindow([5e5, 5e5 + 10], 1e6), [490005, 510005]);       // widened around the centre
   assert.deepEqual(clampWindow([995000, 999000], 1e6), [980000, 1e6]);          // …but not past the end
+});
+
+test("shiftWindow: slides a window, keeps its width, stops at the ends", () => {
+  assert.deepEqual(shiftWindow([1000, 2000], 300, 1e6), [1300, 2300]);           // plain slide
+  assert.deepEqual(shiftWindow([1000, 2000], -5000, 1e6), [0, 1000]);            // stops at the start
+  assert.deepEqual(shiftWindow([998000, 999000], 5000, 1e6), [999000, 1e6]);     // stops at the end
 });

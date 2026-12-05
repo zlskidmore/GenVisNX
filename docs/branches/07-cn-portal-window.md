@@ -38,6 +38,10 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
   segment around it and the caller's call there appear in a fixed table to the right
   (it says "off the scale" for bins past ±2). Every panel now uses a side table instead
   of a floating tooltip.
+- **Grab the samples rows or the log2 plot and drag sideways**: every panel moves along
+  the chromosome with you (the same live scroll as the overview box), and the list
+  updates when you let go. A short press is still a click, so clicking a row still opens
+  that sample.
 - **Click the "?"** in the top-right corner of any panel: a pop-up explains how to read
   that plot (Esc, Close or a click outside dismisses it, without stepping back). The
   sentences that used to sit on the page moved in there; the headers keep only a legend.
@@ -52,12 +56,14 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 | 2 | `web/cn-portal/js/main.js` §2h | When the list is recomputed (when the window changes), and the count check |
 | 3 | `web/cn-portal/js/samples-panel.js` | Rows can now hold both directions; no pin |
 | 3b | `web/cn-portal/js/log2-panel.js` | Hover writes the side table (`showIdleReadout` when the pointer leaves) |
+| 3d | `web/cn-portal/js/drag-pan.js` | ⭐ Drag-to-move for the lower panels: click vs. drag, "move" then "end" |
+| 3e | `web/cn-portal/js/track-layout.js` §5 | `shiftWindow`: slide without changing the width, stop at the ends |
 | 3c | `web/cn-portal/index.html` | The help pop-ups: plain HTML with the `popover` attribute, so no JS opens or closes them |
 | 4 | `web/cn-portal/js/recurrence-plot.js` §8 | Click only opens a chromosome; the selection drawing is gone |
 | 5 | `web/cn-portal/js/state.js` | `selection` replaced by `show: "both" \| "gain" \| "loss"` |
 | 6 | `web/cn-portal/test/cn-portal.test.mjs` | `membersInWindow` tests, and the demo-wide check (below) |
 
-Run the tests: `node --test web/cn-portal/test/` (24 pass).
+Run the tests: `node --test web/cn-portal/test/` (25 pass).
 
 ---
 

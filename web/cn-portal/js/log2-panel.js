@@ -29,6 +29,10 @@
 //    Everything with few elements (segments, axes, shading) stays SVG,
 //    so D3 can animate it.
 //
+//  DRAG TO MOVE
+//    Grab the plot and drag sideways: the whole page moves along the
+//    chromosome with you, like sliding the track's overview box.
+//
 //  HOVER
 //    The nearest bin gets a ring, and its value, its segment and the
 //    caller's call there go in a fixed table to the RIGHT of the panel.
@@ -45,6 +49,7 @@
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { lastStartAtOrBefore, levelAt, nearestBin } from "./data.js";
+import { enableDragPan } from "./drag-pan.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -61,7 +66,7 @@ const signed = d3.format("+.2f");
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 
-export function createLog2Panel(container, readout) {
+export function createLog2Panel(container, readout, { onPan } = {}) {
 
   // ── 1. Layers, back to front ─────────────────────────────────────
   //    canvas (dots) sits UNDER the svg; the svg background is empty,
@@ -88,6 +93,9 @@ export function createLog2Panel(container, readout) {
   let size = null;         // { width, left, right, top, bottom }
   let y = null;
   let timer = null;
+
+  // Grab the plot and drag sideways to move along the chromosome
+  if (onPan) enableDragPan(overlay, { getView: () => data && { x, chromInfo: data.chromInfo }, onPan });
 
 
   // ═══════════════════════════════════════════════════════════════

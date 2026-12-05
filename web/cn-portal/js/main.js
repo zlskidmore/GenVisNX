@@ -98,25 +98,28 @@ async function main() {
   const store = createStore(hashToState(location.hash, manifest));
 
   // ── 2d. The panels. They ask for changes; they never make them. ─
+  //
+  //   onWindow  a ZOOM: you let go of a new or resized range on the track.
+  //             The plot animates there, and it's a Back step ("push").
+  //   onPan     a SCROLL: you're sliding the track's overview box, or
+  //             dragging the samples or log2 panel sideways. Every
+  //             movement updates the window at once ("replace": no
+  //             animation, no Back step per pixel). The samples list
+  //             waits for "end", so its rows don't reshuffle while you drag.
+  let panning = false;
+  const onPan = (domain, phase) => {
+    panning = phase === "move";
+    store.set({ domain }, "replace");
+  };
+
   const samplesPanel = createSamplesPanel(el.samples, el.samplesReadout, {
     onPick: (sample) => store.set({ sample }),
+    onPan,
   });
-  const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout);
-
-  // The chromosome track is where zooming and scrolling happen:
-  //   onWindow  a ZOOM: you let go of a new or resized range. The plot
-  //             animates there, and it's a Back step ("push").
-  //   onPan     a SCROLL: you're sliding the overview box. Every movement
-  //             updates the window at once ("replace": no animation, no
-  //             Back step per pixel). The samples list waits for "end",
-  //             so its rows don't reshuffle while you slide.
-  let panning = false;
+  const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout, { onPan });
   const track = createChromTrack(el.track, el.trackTooltip, {
     onWindow: (domain, how) => store.set({ domain }, how),
-    onPan: (domain, phase) => {
-      panning = phase === "move";
-      store.set({ domain }, "replace");
-    },
+    onPan,
   });
 
   const plot = createRecurrencePlot(el.chart, el.readout, {
