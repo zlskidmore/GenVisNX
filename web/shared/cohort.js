@@ -158,35 +158,72 @@ export function summarise(cohort, rows = allRows(cohort)) {
 //  7. The cohort FILTER: which samples you're looking at
 // ═════════════════════════════════════════════════════════════════
 //
-//  A filter says, for some attributes, which values to keep:
+//  A filter says, for some FIELDS, which values to keep:
 //
-//      { classification: ["Subtype A", "Subtype B"], tissue: ["primary"] }
+//      { classification: ["Subtype A", "Subtype B"], "cn:cnvkit": ["profiled"] }
 //
-//  Meaning: (classification is A OR B) AND (tissue is primary).
-//    • OR within one attribute: ticking a second class widens the cohort
-//    • AND across attributes:   adding tissue narrows it
-//    • an attribute not in the filter keeps everything, missing values too
-//    • an attribute in the filter drops samples with NO value for it
+//  Meaning: (classification is A OR B) AND (CNVkit profiled the sample).
+//    • OR within one field:  ticking a second class widens the cohort
+//    • AND across fields:    adding CNVkit narrows it
+//    • a field not in the filter keeps everything, missing values too
+//    • a field in the filter drops samples with NO value for it
 //
-//  {} (no attributes) is the whole cohort.
+//  {} (no fields) is the whole cohort.
+//
+//  TWO KINDS OF FIELD (filterFields, just below)
+//    attributes  from the sample sheet: classification, tissue, …
+//    data status one per module × caller, e.g. "cn:cnvkit":
+//                profiled / failed / not run. In cohort.json "not run"
+//                is null; here it's a real value you can pick, so
+//                "samples CNVkit never ran on" is a cohort too.
 //
 //  Filters are never changed in place: every function returns a NEW
 //  object. That makes "what changed?" easy to reason about, the same
 //  reason data.table's copy() exists.
 // ─────────────────────────────────────────────────────────────────
 
-// The distinct values of one attribute, sorted, missing values left out.
-//   numeric: true sorts "stage 2" before "stage 10", like mixedsort()
-export function attributeValues(cohort, attr) {
-  const values = new Set(cohort.samples[attr].filter((v) => v !== null));
-  return [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+// ── 7a. The fields you can filter on ─────────────────────────────
+//
+//   [ { key: "classification", label: "classification", group: null },
+//     …,
+//     { key: "cn:cnvkit", label: "CNVkit", group: "Copy number" }, … ]
+//
+//   `group` is null for sheet attributes, or the module's label.
+export const NOT_RUN = "not run";
+const STATUS_ORDER = ["profiled", "failed", NOT_RUN];
+
+export function filterFields(cohort) {
+  const attributes = cohort.attributes.map((attr) => ({ key: attr, label: attr, group: null }));
+  const statuses = cohort.modules.flatMap((m) => m.callers.map((c) => ({
+    key: coverageColumn(m.id, c.id), label: c.label, group: m.label,
+  })));
+  return [...attributes, ...statuses];
 }
 
-// Does row i pass the filter? `skip` ignores one attribute (see facetCounts)
+// A data-status column? ("cn:cnvkit"; the sheet can't use ":" in names)
+const isStatusField = (key) => key.includes(":");
+
+// The value of one field for row i. A status of null means "not run".
+export function fieldValue(cohort, key, i) {
+  const value = cohort.samples[key][i];
+  return value === null && isStatusField(key) ? NOT_RUN : value;
+}
+
+// The distinct values of one field, missing values left out.
+//   Attributes are sorted (numeric: true puts "stage 2" before "stage 10",
+//   like mixedsort()); statuses keep the order profiled, failed, not run.
+export function fieldValues(cohort, key) {
+  const present = new Set(allRows(cohort).map((i) => fieldValue(cohort, key, i)));
+  present.delete(null);
+  if (isStatusField(key)) return STATUS_ORDER.filter((v) => present.has(v));
+  return [...present].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+// Does row i pass the filter? `skip` ignores one field (see facetCounts)
 function rowPasses(cohort, filter, i, skip = null) {
-  for (const [attr, keep] of Object.entries(filter)) {
-    if (attr === skip) continue;
-    if (!keep.includes(cohort.samples[attr][i])) return false;
+  for (const [key, keep] of Object.entries(filter)) {
+    if (key === skip) continue;
+    if (!keep.includes(fieldValue(cohort, key, i))) return false;
   }
   return true;
 }
@@ -215,12 +252,12 @@ export function isFiltered(filter) {
 //      counts for classification → rows with tissue = primary, by class
 //      counts for tissue         → rows with class = A, by tissue
 // ─────────────────────────────────────────────────────────────────
-export function facetCounts(cohort, filter, attr) {
-  const counts = new Map(attributeValues(cohort, attr).map((v) => [v, 0]));
-  const column = cohort.samples[attr];
+export function facetCounts(cohort, filter, key) {
+  const counts = new Map(fieldValues(cohort, key).map((v) => [v, 0]));
   for (const i of allRows(cohort)) {
-    if (column[i] === null || !rowPasses(cohort, filter, i, attr)) continue;
-    counts.set(column[i], counts.get(column[i]) + 1);
+    const value = fieldValue(cohort, key, i);
+    if (value === null || !rowPasses(cohort, filter, i, key)) continue;
+    counts.set(value, counts.get(value) + 1);
   }
   return counts;                                     // Map: value → count
 }
@@ -230,23 +267,23 @@ export function facetCounts(cohort, filter, attr) {
 //  9. Changing the filter
 // ─────────────────────────────────────────────────────────────────
 
-// Tick or untick one value. Unticking the last one drops the attribute.
-export function toggleValue(filter, attr, value) {
-  const current = filter[attr] ?? [];
+// Tick or untick one value. Unticking the last one drops the field.
+export function toggleValue(filter, key, value) {
+  const current = filter[key] ?? [];
   const next = current.includes(value)
     ? current.filter((v) => v !== value)
     : [...current, value];
 
   const copy = { ...filter };
-  if (next.length) copy[attr] = next;
-  else delete copy[attr];
+  if (next.length) copy[key] = next;
+  else delete copy[key];
   return copy;
 }
 
-// Remove one attribute's selection entirely
-export function clearAttribute(filter, attr) {
+// Remove one field's selection entirely
+export function clearField(filter, key) {
   const copy = { ...filter };
-  delete copy[attr];
+  delete copy[key];
   return copy;
 }
 
@@ -255,46 +292,47 @@ export function clearAttribute(filter, attr) {
 //  10. Filter ⇄ text, for the URL
 // ─────────────────────────────────────────────────────────────────
 //
-//      { classification: ["Subtype A", "Subtype B"], tissue: ["primary"] }
+//      { classification: ["Subtype A", "Subtype B"], "cn:cnvkit": ["profiled"] }
 //                               ⇅
-//      classification:Subtype%20A,Subtype%20B;tissue:primary
+//      classification:Subtype%20A,Subtype%20B;cn%3Acnvkit:profiled
 //
-//    ;  separates attributes      :  attribute from its values
+//    ;  separates fields      :  a field from its values
 //    ,  separates values
 //
 //  Each NAME and VALUE is encodeURIComponent'd, which turns any ; : , &
-//  inside a value into %3B %3A %2C %26, so the separators stay
-//  unambiguous whatever your class names contain.
+//  inside it into %3B %3A %2C %26 (that's why "cn:cnvkit" is written
+//  cn%3Acnvkit), so the separators stay unambiguous.
 //
-//  Attributes are written in cohort.attributes order and values in
-//  sorted order, so the same cohort always gives the same link.
+//  Fields are written in filterFields() order and values in
+//  fieldValues() order, so the same cohort always gives the same link.
 // ─────────────────────────────────────────────────────────────────
 export function filterToText(filter, cohort) {
   const parts = [];
-  for (const attr of cohort.attributes) {
-    const keep = filter[attr];
+  for (const { key } of filterFields(cohort)) {
+    const keep = filter[key];
     if (!keep?.length) continue;
-    const values = attributeValues(cohort, attr).filter((v) => keep.includes(v));
-    parts.push(`${encodeURIComponent(attr)}:${values.map(encodeURIComponent).join(",")}`);
+    const values = fieldValues(cohort, key).filter((v) => keep.includes(v));
+    parts.push(`${encodeURIComponent(key)}:${values.map(encodeURIComponent).join(",")}`);
   }
   return parts.join(";");
 }
 
-// The reverse. Anything unknown (an attribute or value this cohort
-// doesn't have) is dropped, so an old or hand-edited link never breaks
-// the page: it just filters on what still makes sense.
+// The reverse. Anything unknown (a field or value this cohort doesn't
+// have) is dropped, so an old or hand-edited link never breaks the
+// page: it just filters on what still makes sense.
 export function textToFilter(text, cohort) {
   const filter = {};
   if (!text) return filter;
+  const keys = filterFields(cohort).map((f) => f.key);
 
   for (const part of text.split(";")) {
-    const [rawAttr, rawValues = ""] = part.split(":");
-    const attr = safeDecode(rawAttr);
-    if (!cohort.attributes.includes(attr)) continue;
+    const [rawKey, rawValues = ""] = part.split(":");
+    const key = safeDecode(rawKey);
+    if (!keys.includes(key)) continue;
 
-    const known = attributeValues(cohort, attr);
+    const known = fieldValues(cohort, key);
     const values = rawValues.split(",").map(safeDecode).filter((v) => known.includes(v));
-    if (values.length) filter[attr] = values;
+    if (values.length) filter[key] = values;
   }
   return filter;
 }
@@ -343,15 +381,15 @@ export function hashWithCohortText(hash, text) {
 //  12. Saying the filter in words
 // ─────────────────────────────────────────────────────────────────
 //
-//  { classification: [A, B], tissue: [primary] }
-//    → "classification: Subtype A or Subtype B · tissue: primary"
+//  { classification: [A, B], "cn:cnvkit": [profiled] }
+//    → "classification: Subtype A or Subtype B · CNVkit: profiled"
 // ─────────────────────────────────────────────────────────────────
 export function describeFilter(filter, cohort) {
-  return cohort.attributes
-    .filter((attr) => filter[attr]?.length)
-    .map((attr) => {
-      const values = attributeValues(cohort, attr).filter((v) => filter[attr].includes(v));
-      return `${attr}: ${values.join(" or ")}`;
+  return filterFields(cohort)
+    .filter(({ key }) => filter[key]?.length)
+    .map(({ key, label }) => {
+      const values = fieldValues(cohort, key).filter((v) => filter[key].includes(v));
+      return `${label}: ${values.join(" or ")}`;
     })
     .join(" · ");
 }

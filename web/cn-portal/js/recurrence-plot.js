@@ -72,7 +72,8 @@ const DURATION_CALLER = 600;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 // Number formatting
-const pct = d3.format(".0%");                   // 0.183 → "18%"
+const toPct = d3.format(".0%");
+const pct = (f) => Number.isFinite(f) ? toPct(f) : "–";   // 0.183 → "18%"; 0/0 → "–"
 const mb = (bp) => d3.format(",.2f")(bp / 1e6);  // 140123456 → "140.12"
 const shortName = (chrom) => chrom.replace(/^chr/, "");
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -357,8 +358,10 @@ export function createRecurrencePlot(container, readout, callbacks) {
   function fractions(rec, n, chrom, toPx, pxMin, pxMax) {
     const px = reduceToPixels(rec.chromosomes[chrom], toPx, pxMin, pxMax);
     for (let i = 0; i < px.gain.length; i++) {
-      px.gain[i] /= n;
-      px.loss[i] /= n;
+      // n = 0 happens when a cohort has no samples this caller profiled.
+      // There are no counts then either, so draw 0 (0 / 0 would be NaN).
+      px.gain[i] = n ? px.gain[i] / n : 0;
+      px.loss[i] = n ? px.loss[i] / n : 0;
     }
     return px;
   }

@@ -101,27 +101,52 @@
     .section-hint { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
 
     /* ═════════════════════════════════════════════════════════════
-       5. The filter bar (home/filter-bar.js)
-          One row per attribute: name on the left, buttons on the right.
-          A pressed button is filled with ink, so "on" never relies on
-          colour alone: it's also bold, and aria-pressed for readers.
+       5. The filter cards (home/filter-bar.js)
+          A grid of small cards, one per field. Each value is a row:
+              ✓ | name | bar | figures
+          The bar has two layers on one scale: a faint track for the
+          whole study, a solid bar for the samples you'd have. A picked
+          row is bold with a ✓ and a darker bar, so "on" never relies
+          on colour alone (and aria-pressed says it to screen readers).
        ═════════════════════════════════════════════════════════════ */
-    .facet {
-      display: grid; grid-template-columns: 130px minmax(0, 1fr);
-      gap: 10px; align-items: baseline;
-      padding: 6px 0; border-top: 1px solid var(--rule);
+    .facet-group {
+      margin: 14px 0 8px; font-size: 12px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3);
     }
-    .facet:first-child { border-top: none; }
-    .facet-name { font-size: 13px; font-weight: 600; color: var(--ink-2); }
-    .facet-values { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .facets {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .facet { padding: 10px 12px 8px; border: 1px solid var(--rule); border-radius: 10px; }
+    .facet-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+    .facet-name { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .facet-clear { border: none; background: none; padding: 0 2px; font-size: 12px; color: var(--ink-2); text-decoration: underline; }
 
-    .chip { display: inline-flex; gap: 8px; align-items: baseline; border-radius: 14px; padding: 3px 11px; }
-    .chip-count { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-    .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
-    .chip[aria-pressed="true"] .chip-count { color: var(--surface); }
-    .chip.empty:not([aria-pressed="true"]) { opacity: 0.45; }
+    /* ── one value row (a <button>) ─────────────────────────────── */
+    .facet-row {
+      display: grid;
+      grid-template-columns: 14px minmax(70px, max-content) minmax(40px, 1fr) max-content;
+      gap: 8px; align-items: center;
+      width: 100%; padding: 4px 6px; margin: 0;
+      border: none; border-radius: 6px; background: none;
+      text-align: left; font-size: 13px;
+    }
+    .facet-row:hover { background: var(--surface-2); }
+    .facet-row.empty:not([aria-pressed="true"]) { opacity: 0.5; }
+    .facet-check { font-weight: 700; }
+    .facet-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .facet-row[aria-pressed="true"] .facet-value { font-weight: 600; }
 
-    .facet-clear { border: none; background: none; padding: 3px 4px; color: var(--ink-2); text-decoration: underline; }
+    /* the two-layer bar: both layers start at the left, same scale */
+    .facet-bar { position: relative; height: 8px; }
+    .facet-bar-whole, .facet-bar-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; }
+    .facet-bar-whole { background: var(--rule); }
+    .facet-bar-fill { background: var(--ink-3); }
+    .facet-row[aria-pressed="true"] .facet-bar-fill { background: var(--ink); }
+
+    .facet-count { font-variant-numeric: tabular-nums; text-align: right; }
+    .facet-of { color: var(--ink-3); }
 
     /* ═════════════════════════════════════════════════════════════
        6. The sample table (home/sample-table.js)
@@ -151,7 +176,6 @@
     @media (max-width: 760px) {
       main { padding: 18px 14px 40px; }
       .tile-module { grid-column: 1 / -1; }
-      .facet { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     }
   </style>
 </head>
@@ -180,8 +204,9 @@
 
   <!-- ── Choose the cohort (home/filter-bar.js) ─────────────── -->
   <h2 class="section">Filter samples</h2>
-  <p class="section-hint">Pick values to keep. Two values in one row: either one.
-    Values in different rows: both. Each number is how many samples you'd have.
+  <p class="section-hint">Click values to keep. Two values in one card: either one.
+    Values in different cards: both. The faint bar is the whole study; the solid bar
+    and its number are how many samples you'd have.
     Modules you open from here count only these samples. The filter is kept in the
     address, so Back undoes a click and a link reopens this cohort.</p>
   <div id="filters"></div>

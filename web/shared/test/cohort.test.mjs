@@ -106,7 +106,7 @@ test("demo: tiles agree with the CN page's numbers", () => {
 //  4. The cohort filter (web/cohort-filter)
 // ═════════════════════════════════════════════════════════════════
 import {
-  attributeValues, rowsMatching, facetCounts, toggleValue, clearAttribute, isFiltered,
+  fieldValues, fieldValue, filterFields, NOT_RUN, rowsMatching, facetCounts, toggleValue, clearField, isFiltered,
   filterToText, textToFilter, cohortTextFromHash, hashWithCohortText, describeFilter,
 } from "../cohort.js";
 
@@ -124,10 +124,10 @@ const FILTERABLE = {
   samples: { ...TINY.samples, tissue: ["primary", "metastasis", "primary", null, "primary"] },
 };
 
-test("attributeValues: distinct, sorted, missing left out", () => {
-  assert.deepEqual(attributeValues(FILTERABLE, "tissue"), ["metastasis", "primary"]);
-  const natural = { samples: { stage: ["10", "2", "1", "2"] } };
-  assert.deepEqual(attributeValues(natural, "stage"), ["1", "2", "10"]);   // 2 before 10
+test("fieldValues: distinct, sorted, missing left out", () => {
+  assert.deepEqual(fieldValues(FILTERABLE, "tissue"), ["metastasis", "primary"]);
+  const natural = { samples: { sample_id: ["a", "b", "c", "d"], stage: ["10", "2", "1", "2"] } };
+  assert.deepEqual(fieldValues(natural, "stage"), ["1", "2", "10"]);   // 2 before 10
 });
 
 test("rowsMatching: OR within an attribute, AND across attributes", () => {
@@ -149,7 +149,7 @@ test("facetCounts: each attribute counted under the OTHER attributes' filter", (
   assert.deepEqual([...facetCounts(FILTERABLE, filter, "tissue")], [["metastasis", 1], ["primary", 1]]);
 });
 
-test("toggleValue / clearAttribute return NEW filters; the last value drops the key", () => {
+test("toggleValue / clearField return NEW filters; the last value drops the key", () => {
   const f0 = {};
   const f1 = toggleValue(f0, "tissue", "primary");
   const f2 = toggleValue(f1, "tissue", "metastasis");
@@ -158,7 +158,7 @@ test("toggleValue / clearAttribute return NEW filters; the last value drops the 
   assert.deepEqual(f2, { tissue: ["primary", "metastasis"] });
   assert.deepEqual(f3, { tissue: ["metastasis"] });
   assert.deepEqual(toggleValue(f3, "tissue", "metastasis"), {});
-  assert.deepEqual(clearAttribute(f2, "tissue"), {});
+  assert.deepEqual(clearField(f2, "tissue"), {});
   assert.equal(isFiltered(f2), true);
   assert.equal(isFiltered({}), false);
 });
@@ -172,7 +172,8 @@ test("filterToText: fixed order, encoded values; textToFilter reverses it", () =
 });
 
 test("filter text survives values containing separators", () => {
-  const odd = { attributes: ["class"], samples: { class: ["a,b;c:d", "x & y", "plain"] } };
+  const odd = { attributes: ["class"], modules: [],
+                samples: { sample_id: ["s1", "s2", "s3"], class: ["a,b;c:d", "x & y", "plain"] } };
   const filter = { class: ["a,b;c:d", "x & y"] };
   const text = filterToText(filter, odd);
   assert.equal(text, "class:a%2Cb%3Bc%3Ad,x%20%26%20y");
@@ -205,4 +206,52 @@ test("demo: Subtype B + primary agrees with the sheet", () => {
   const byHand = s.sample_id.filter((_, i) => s.classification[i] === "Subtype B" && s.tissue[i] === "primary");
   assert.deepEqual(rows.map((i) => s.sample_id[i]), byHand);
   assert.ok(rows.length > 50 && rows.length < 200);
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  5. Data status as a filter field (web/cohort-summary)
+// ═════════════════════════════════════════════════════════════════
+//
+//    sample  cn:cnvkit  cn:dragen
+//    S1      profiled   profiled
+//    S2      failed     profiled
+//    S3      failed     null       ← "not run"
+//    S4      profiled   failed
+//    S5      null       null
+test("filterFields: attributes first, then one field per module × caller", () => {
+  assert.deepEqual(filterFields(FILTERABLE).map((f) => [f.key, f.label, f.group]), [
+    ["classification", "classification", null],
+    ["tissue", "tissue", null],
+    ["cn:cnvkit", "CNVkit", "Copy number"],
+    ["cn:dragen", "DRAGEN", "Copy number"],
+  ]);
+});
+
+test("a null status reads as 'not run'; a null attribute stays missing", () => {
+  assert.equal(fieldValue(FILTERABLE, "cn:dragen", 2), NOT_RUN);
+  assert.equal(fieldValue(FILTERABLE, "tissue", 3), null);
+  // statuses keep a fixed order, not alphabetical
+  assert.deepEqual(fieldValues(FILTERABLE, "cn:dragen"), ["profiled", "failed", "not run"]);
+});
+
+test("filtering on data status: 'has CNVkit data' and 'DRAGEN never ran'", () => {
+  assert.deepEqual(rowsMatching(FILTERABLE, { "cn:cnvkit": ["profiled"] }), [0, 3]);
+  assert.deepEqual(rowsMatching(FILTERABLE, { "cn:dragen": [NOT_RUN] }), [2, 4]);
+  assert.deepEqual(rowsMatching(FILTERABLE, { classification: ["B"], "cn:dragen": ["profiled", "failed"] }), [3]);
+});
+
+test("status fields round-trip through the URL text and read well", () => {
+  const filter = { "cn:dragen": [NOT_RUN], classification: ["A"] };
+  const text = filterToText(filter, FILTERABLE);
+  assert.equal(text, "classification:A;cn%3Adragen:not%20run");
+  assert.deepEqual(textToFilter(text, FILTERABLE), { classification: ["A"], "cn:dragen": [NOT_RUN] });
+  assert.equal(describeFilter(filter, FILTERABLE), "classification: A · DRAGEN: not run");
+});
+
+test("demo: 'CNVkit profiled' gives the CN page's own N", () => {
+  const cohort = read("../../data/demo/cohort.json");
+  const cnPage = read("../../cn-portal/data/demo/manifest.json");
+  const cnvkit = cnPage.callers.find((c) => c.id === "cnvkit");
+  assert.equal(rowsMatching(cohort, { "cn:cnvkit": ["profiled"] }).length, cnvkit.n_profiled);
 });

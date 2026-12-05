@@ -1,30 +1,39 @@
 // ═════════════════════════════════════════════════════════════════
-//  filter-bar.js · One row of buttons per attribute; click to filter
+//  filter-bar.js · The cohort at a glance, and where you choose it
 // ═════════════════════════════════════════════════════════════════
 //
-//    classification  [Subtype A 198] [Subtype B 152] [Subtype C 150]
-//    tissue          [metastasis 80]  [primary 420]
-//    timepoint       [diagnosis 427]  [relapse 73]
-//    sex             [XX 251]         [XY 249]
+//  One small card per field. Each value is a row you can click:
 //
-//  • A pressed button is part of the filter. Press a second value of
-//    the same attribute to add it (OR); press values in another row to
-//    narrow further (AND).
-//  • The number on each button is how many samples you'd have if you
-//    picked it, given the rest of the filter (facetCounts in cohort.js).
-//    A value at 0 is dimmed: picking it would leave nothing, unless you
-//    also pick another value in its row.
-//  • "clear" at the end of a row removes that row's selection.
+//    ┌ classification ─────────────────── clear ┐
+//    │ ✓ Subtype B   ██████████████░░░░   146 / 152 │  ← picked
+//    │   Subtype A   █████░░░░░░░░░░░░░░   56 / 201 │
+//    │   Subtype C   ███░░░░░░░░░░░░░░░░   37 / 147 │
+//    └──────────────────────────────────────────────┘
 //
-//  This file only DRAWS. It never changes the filter itself: it calls
-//  onChange(newFilter) and main.js decides what happens (it writes the
-//  URL, and the URL redraws the page).
+//    ░ the faint bar   that value in the WHOLE study (never changes)
+//    █ the solid bar   how many samples you'd have if you picked it,
+//                      given the rest of the filter (facetCounts)
+//
+//  So with "primary" picked, the classification card shows how much of
+//  each class is primary: the shape of the cohort, in one glance.
+//
+//  Cards come in two groups:
+//    Sample attributes   from the sample sheet (classification, tissue, …)
+//    <module> data       one card per caller: profiled / failed / not run
+//
+//  Picking: two values in one card = either one (OR); values in
+//  different cards = both (AND).
+//
+//  This file only DRAWS. It calls onChange(newFilter), and main.js
+//  writes it to the URL, which redraws the page.
 // ═════════════════════════════════════════════════════════════════
 
-import { attributeValues, clearAttribute, facetCounts, toggleValue } from "../shared/cohort.js";
+import { clearField, facetCounts, fieldValues, filterFields, toggleValue } from "../shared/cohort.js";
 
 
-// Make an element with a class and (optionally) text
+// ─────────────────────────────────────────────────────────────────
+//  1. Small helpers
+// ─────────────────────────────────────────────────────────────────
 function make(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -32,52 +41,111 @@ function make(tag, className, text) {
   return node;
 }
 
+const formatCount = (n) => n.toLocaleString("en-US");
+
 
 // ─────────────────────────────────────────────────────────────────
-//  Draw every row
+//  2. One value: a row that is also a toggle button
+// ─────────────────────────────────────────────────────────────────
+//
+//  scaleMax  the field's largest WHOLE-study count: it fills the bar
+//            width, so every row in a card shares one scale
+// ─────────────────────────────────────────────────────────────────
+function valueRow({ value, count, whole, scaleMax, picked, onClick }) {
+  const row = make("button", "facet-row");
+  row.type = "button";
+  row.setAttribute("aria-pressed", String(picked));
+  // what a screen reader says: "Subtype B, 146 of 152 samples" (+ "pressed")
+  row.setAttribute("aria-label", `${value}, ${formatCount(count)} of ${formatCount(whole)} samples`);
+  if (count === 0) row.classList.add("empty");
+  row.addEventListener("click", onClick);
+
+  // ── the bar: faint whole-study bar, solid in-cohort bar on top ─
+  const bar = make("span", "facet-bar");
+  const wholeBar = make("span", "facet-bar-whole");
+  const fillBar = make("span", "facet-bar-fill");
+  wholeBar.style.width = `${(100 * whole / scaleMax).toFixed(1)}%`;
+  fillBar.style.width = `${(100 * count / scaleMax).toFixed(1)}%`;
+  bar.append(wholeBar, fillBar);
+
+  // ── the figures: "146 / 152", or just "152" when nothing's left out ─
+  const figures = make("span", "facet-count", formatCount(count));
+  if (count !== whole) figures.append(make("span", "facet-of", ` / ${formatCount(whole)}`));
+
+  row.append(
+    make("span", "facet-check", picked ? "✓" : ""),
+    make("span", "facet-value", value),
+    bar,
+    figures,
+  );
+  return row;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  3. One field: a card of value rows
+// ─────────────────────────────────────────────────────────────────
+function fieldCard(cohort, filter, field, onChange) {
+  const picked = filter[field.key] ?? [];
+  const counts = facetCounts(cohort, filter, field.key);   // given the rest of the filter
+  const whole = facetCounts(cohort, {}, field.key);        // the whole study
+  const scaleMax = Math.max(1, ...whole.values());
+
+  // ── header: name, and "clear" when something is picked ───────
+  //    role="group" + aria-labelledby: a screen reader announces
+  //    "classification, group" before the rows
+  const card = make("section", "facet");
+  card.setAttribute("role", "group");
+  const title = make("h3", "facet-name", field.label);
+  title.id = `facet-${field.key.replace(/\W/g, "-")}`;
+  card.setAttribute("aria-labelledby", title.id);
+
+  const header = make("div", "facet-header");
+  header.append(title);
+  if (picked.length) {
+    const clear = make("button", "facet-clear", "clear");
+    clear.type = "button";
+    clear.setAttribute("aria-label", `Clear the ${field.label} filter`);
+    clear.addEventListener("click", () => onChange(clearField(filter, field.key)));
+    header.append(clear);
+  }
+  card.append(header);
+
+  // ── one row per value ────────────────────────────────────────
+  for (const value of fieldValues(cohort, field.key)) {
+    card.append(valueRow({
+      value,
+      count: counts.get(value),
+      whole: whole.get(value),
+      scaleMax,
+      picked: picked.includes(value),
+      onClick: () => onChange(toggleValue(filter, field.key, value)),
+    }));
+  }
+  return card;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  4. Draw every card, grouped: attributes, then each module's data
 // ─────────────────────────────────────────────────────────────────
 export function renderFilterBar(container, cohort, filter, onChange) {
-  const rows = cohort.attributes.map((attr) => {
-    const selected = filter[attr] ?? [];
-    const counts = facetCounts(cohort, filter, attr);
+  const fields = filterFields(cohort);
 
-    // ── a. the attribute's name ────────────────────────────────
-    //    role="group" + aria-labelledby: a screen reader says
-    //    "classification, group" before reading the buttons
-    const row = make("div", "facet");
-    row.setAttribute("role", "group");
-    const label = make("span", "facet-name", attr);
-    label.id = `facet-${attr}`;
-    row.setAttribute("aria-labelledby", label.id);
-    row.append(label);
+  // ── group the fields: null → "Sample attributes" ─────────────
+  const groups = new Map();
+  for (const field of fields) {
+    const name = field.group ? `${field.group} data` : "Sample attributes";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(field);
+  }
 
-    // ── b. one toggle button per value ─────────────────────────
-    const buttons = make("div", "facet-values");
-    for (const value of attributeValues(cohort, attr)) {
-      const count = counts.get(value);
-      const button = make("button", "chip");
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(selected.includes(value)));
-      if (count === 0) button.classList.add("empty");
-      // what a screen reader says: "Subtype B, 146 samples" (+ "pressed")
-      button.setAttribute("aria-label", `${value}, ${count.toLocaleString("en-US")} samples`);
-      button.append(make("span", "chip-value", value), make("span", "chip-count", count.toLocaleString("en-US")));
-      button.addEventListener("click", () => onChange(toggleValue(filter, attr, value)));
-      buttons.append(button);
-    }
-
-    // ── c. "clear", only when this row has a selection ─────────
-    if (selected.length) {
-      const clear = make("button", "facet-clear", "clear");
-      clear.type = "button";
-      clear.setAttribute("aria-label", `Clear the ${attr} filter`);
-      clear.addEventListener("click", () => onChange(clearAttribute(filter, attr)));
-      buttons.append(clear);
-    }
-
-    row.append(buttons);
-    return row;
-  });
-
-  container.replaceChildren(...rows);
+  const sections = [];
+  for (const [name, groupFields] of groups) {
+    const heading = make("h3", "facet-group", name);
+    const cards = make("div", "facets");
+    cards.append(...groupFields.map((field) => fieldCard(cohort, filter, field, onChange)));
+    sections.push(heading, cards);
+  }
+  container.replaceChildren(...sections);
 }
