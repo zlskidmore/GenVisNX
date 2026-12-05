@@ -3,8 +3,8 @@
 > **What it changes:** the samples panel is driven by the **zoom**, not by a click.
 > It lists every sample with a counted gain or loss **anywhere in the window you're
 > looking at**, and the list updates as you zoom or move on the chromosome track.
-> Clicking the cohort plot in a chromosome view no longer selects anything (in the
-> genome view it still opens a chromosome).
+> Clicking inside the cohort plot no longer does anything: in the genome view you open
+> a chromosome by clicking its name on the x-axis.
 >
 > Built on `web/cn-portal-readout`.
 

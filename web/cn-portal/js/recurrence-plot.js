@@ -38,7 +38,8 @@
 //      7. hover line + an invisible rectangle that catches the mouse
 //
 //  CLICKING
-//    Genome view: a click opens the chromosome under the pointer.
+//    Genome view: click a chromosome's NAME on the x-axis to open it
+//    (the plot itself is for hovering only).
 //    Chromosome view: no click action. Zoom on the chromosome track below
 //    (chrom-track.js); the samples panel lists the samples with calls in
 //    whatever window you're looking at.
@@ -87,7 +88,7 @@ const cap = (word) => word[0].toUpperCase() + word.slice(1);     // "gain" → "
 //             (a fixed mini table, so nothing pops up over the data)
 //  callbacks  how the plot asks the page to change the state (it never
 //             changes it itself):
-//               onChooseChrom(chrom)        a chromosome was clicked (genome view)
+//               onChooseChrom(chrom)        a chromosome NAME was clicked (genome view)
 //               onFrame({ x })              every redraw, so linked panels can
 //                                           follow the same x-axis frame by frame
 // ─────────────────────────────────────────────────────────────────
@@ -535,7 +536,7 @@ export function createRecurrencePlot(container, readout, callbacks) {
       <p class="readout-note">
         ${pixelBp > 50_000 ? `One pixel here spans ${mb(pixelBp)} Mb; its highest values are shown. ` : ""}
         ${page.state.chrom === null
-          ? "Click to open the chromosome."
+          ? `Click "${shortName(where.chrom)}" on the x-axis to open this chromosome.`
           : "Drag across the chromosome below to zoom in."}
       </p>`;
     readout.classList.add("active");
@@ -558,6 +559,8 @@ export function createRecurrencePlot(container, readout, callbacks) {
 
   // ─────────────────────────────────────────────────────────────
   //  8. Click (genome view only): open the chromosome under the cursor
+  //     Only the chromosome NAMES on the x-axis are clickable (8b); the
+  //     plot itself is for hovering.
   // ─────────────────────────────────────────────────────────────
   function onClick(event) {
     if (animating || page.state.chrom !== null) return;
@@ -569,7 +572,7 @@ export function createRecurrencePlot(container, readout, callbacks) {
 
   // ── 8b. The chromosome names on the x-axis are buttons too ──────
   //    Hovering the strip lights up the name under the pointer; a click
-  //    opens that chromosome, just like clicking the plot above it.
+  //    opens that chromosome.
   function onAxisMove(event) {
     if (animating || page.state.chrom !== null) return;
     const [px] = d3.pointer(event, svg.node());
@@ -600,10 +603,8 @@ export function createRecurrencePlot(container, readout, callbacks) {
     overlay
       .attr("x", left).attr("y", top)
       .attr("width", right - left).attr("height", bottom - top)
-      .classed("clickable", page.state.chrom === null)
       .on("pointermove", onPointerMove)
-      .on("pointerleave", onPointerLeave)
-      .on("click", onClick);
+      .on("pointerleave", onPointerLeave);
   }
 
   return { update };
