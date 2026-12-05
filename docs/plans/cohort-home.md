@@ -258,7 +258,7 @@ cohorts; comparing two cohorts side by side in a module.
 
 ---
 
-## 8. Open questions
+## 8. Open questions (all answered 2026-12-05; see §9)
 
 | # | Question | Default until answered |
 |---|---|---|
@@ -277,3 +277,96 @@ cohorts; comparing two cohorts side by side in a module.
 | 1 | Framework or plain pages? | Plain multi-page HTML + ES modules + D3, shared `web/shared/` folder (2026-12-05, proposed) |
 | 2 | How does the cohort travel between modules? | As a filter in the URL hash (`cohort=`), not a list of IDs (2026-12-05, proposed) |
 | 3 | Who computes filtered CN recurrence? | The browser, reusing `isCounted()`; must equal the engine's file exactly for the full cohort (2026-12-05, proposed) |
+| 4 | Q1: columns with many values? | **Expandable cards.** Every extra column is a sample attribute and gets a card. Collapsed, a card shows only basic info; click it to expand and pick values (2026-12-05) |
+| 5 | Q2: samples or subjects? | **Samples.** Each row of the sheet is a sample (2026-12-05) |
+| 6 | Q3: OR within, AND across? | **Yes.** e.g. (Subtype A or B) and sex = XX (2026-12-05) |
+| 7 | Q4: votes per subject in recurrence? | **One per sample, as now.** No primary/baseline sample is required (2026-12-05) |
+| 8 | Q5: sheet format, numbers? | **CSV** (TSV still accepted). An extra column can be numeric (e.g. estimated purity) and then gets a **range slider** (2026-12-05) |
+| 9 | Cross-module selections | **Dynamic and persistent across modules.** E.g. pick the samples with an amplification in a CN region, go back home and see who they are. Future modules (mutations) do the same. Every page shows clearly that it's a **filtered view** (2026-12-05) |
+| 10 | How is a selection stored? | **As a rule**, not a list of IDs: "CNVkit gain overlapping chr8:100.0–101.0 Mb". Re-evaluated on each page from the module's data (2026-12-05) |
+| 11 | Does a CN selection narrow the CN view too? | **Yes**, like any filter. The plot then shows co-occurrence: what else the selected samples share (2026-12-05) |
+
+
+---
+
+## 10. Next: richer filters and cross-module selections
+
+### 10.1 Numeric columns and the CSV sheet (engine)
+
+- The sheet may be `.csv` or `.tsv` (chosen by extension).
+- **Type detection happens in the engine, once.** An attribute is numeric if every
+  non-missing value parses as a number. `cohort.json` gains
+  `"attribute_types": { "purity": "numeric", "classification": "category", … }`, and
+  numeric values are written as JSON numbers.
+- A numeric column with few values (stage 1–4) is still numeric and gets a slider. If
+  that turns out wrong for a column, a later override can force it to `category`.
+
+### 10.2 Expandable filter cards
+
+```
+collapsed                                   expanded (click the header)
+┌ diagnosis ─────────────── ▸ ┐             ┌ diagnosis ─────────────────── ▾ ┐
+│ 37 values · 4 missing       │             │ [ search values…            ]   │
+│ 2 picked: AML, ALL          │             │ ✓ AML        ███████░░  70 / 81 │
+└─────────────────────────────┘             │ ✓ ALL        █████░░░░  42 / 55 │
+                                            │   CLL        ██░░░░░░░  19 / 20 │
+┌ purity ─────────────────── ▸ ┐            │   … (sorted by count)           │
+│ numeric · 0.21–0.94          │            └─────────────────────────────────┘
+│ range 0.40–0.94              │
+└──────────────────────────────┘            ┌ purity ───────────────────── ▾ ┐
+                                            │   ▁▂▄▇█▇▅▃▂▁   histogram        │
+                                            │ ○━━━━━━━━━━━━○  0.40 – 0.94     │
+                                            │ 312 of 420 samples              │
+                                            └─────────────────────────────────┘
+```
+
+- **Collapsed:** the name, a summary (number of values and missing, or the numeric
+  range), and what's picked.
+- **Expanded, category:** today's bar rows, sorted by count (largest first), with a
+  search box once there are more than about 8 values.
+- **Expanded, numeric:** a histogram of the whole study with the cohort on top, and a
+  two-handle slider. Samples with no value are dropped once a range is set.
+- The filter text gets a range form: `purity:0.4..0.94`.
+- Which cards are open is a page setting, not part of the cohort.
+
+### 10.3 One "Filtered view" banner on every page
+
+- A shared component (`shared/cohort-banner.js`) replaces the two banners now on the
+  home and CN pages.
+- It lists each part of the cohort as a removable item ("classification: Subtype A or B
+  ×", "CNVkit gain in chr8:100.0–101.0 Mb ×"), says how many samples are left, and has
+  **Clear all**.
+- Every module page shows it. On a module page it also says what that module's numbers
+  are out of (N).
+
+### 10.4 Selections from modules (rules)
+
+- **A rule is a filter part that a module evaluates.** In the URL it lives inside
+  `cohort=`, marked with `@` and the module id, so the sidebar carries it like
+  everything else:
+  `cohort=classification:Subtype%20B;@cn:cnvkit,gain,chr8,100000000,101000000`
+- **CN rule:** samples with a *counted* call (`isCounted()`) in the given direction
+  (gain, loss or either) overlapping `[start, end)`, from the given caller. Only profiled
+  samples can match.
+- **How rules are evaluated:**
+  - `shared/selections.js` keeps a registry: module id → evaluator.
+  - The CN evaluator lives in `cn-portal/js/selection.js`. Given the rule, it loads that
+    chromosome's calls and returns the set of matching sample IDs.
+  - The home page (or any other module) imports it only when the URL contains a rule.
+  - `cohort.json`'s module entry gains the path to the module's manifest, so the
+    evaluator can find its data from any page.
+- **In the CN view:** the samples panel header gets **Use these samples**. It adds a
+  rule for the visible window, the Losses/Gains/Both choice and the caller. The plot
+  then narrows to those samples (decision 11).
+- **Several rules combine with AND**, like fields.
+- **Persistence** is the URL, as now. Remembering the last cohort between visits
+  (localStorage) can come later if wanted.
+
+### 10.5 Branches
+
+| # | Branch | Adds | Depends on |
+|---|---|---|---|
+| 6 | `cohort/csv-numeric` | Engine reads CSV or TSV; numeric detection; `attribute_types` + numbers in `cohort.json`; module manifest path in `cohort.json`. Demo sheet as CSV with `purity` (numeric, from the demo's own purities) and a many-valued `site` column | – |
+| 7 | `web/filter-cards` | Expandable cards: collapsed summary; expanded value search; numeric histogram + range slider; `a..b` in the filter text | 6 |
+| 8 | `web/filtered-banner` | One shared "Filtered view" banner with removable parts, on every page | 7 |
+| 9 | `web/cn-selection` | Rule parts in the filter text, the evaluator registry, the CN evaluator, **Use these samples** in the CN view, the home page applying CN rules | 8 |
