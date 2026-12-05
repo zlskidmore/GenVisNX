@@ -274,18 +274,6 @@
     }
     code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
 
-    /* ── Tooltips ─────────────────────────────────────────────── */
-    .tooltip {
-      position: absolute; pointer-events: none; z-index: 2;
-      min-width: 220px; max-width: 300px; padding: 8px 10px;
-      background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
-      box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
-      font-size: 13px;
-    }
-    .tooltip .title { font-weight: 600; margin-bottom: 4px; }
-    .tooltip .row { white-space: nowrap; }
-    .tooltip .extent { margin: 0 0 4px 15px; font-size: 12px; }
-    .tooltip .hint { margin: 6px 0 0; font-size: 12px; white-space: normal; }
 
     /* ═════════════════════════════════════════════════════════════
        4. Table (the same numbers, readable without the chart)
@@ -330,16 +318,14 @@
          readout on the right. Every section uses the SAME columns, so all
          panels have the same width and share one x-axis. ══ -->
 
-  <!-- ── 1. Cohort plot + chromosome track | readout (recurrence-plot.js §7) ── -->
+  <!-- ── 1. Cohort plot + chromosome track | readout for both (recurrence-plot.js §7, chrom-track.js §5) ── -->
   <div class="viz">
     <div class="viz-main">
       <button type="button" class="help-button" popovertarget="help-cohort" aria-label="How to read the recurrence plot">?</button>
       <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome"></div>
 
       <!-- The chromosome track: ideogram → genes; drag to zoom (chrom-track.js) -->
-      <div id="track" class="track-panel" hidden>
-        <div id="track-tooltip" class="tooltip" hidden></div>
-      </div>
+      <div id="track" class="track-panel" hidden></div>
     </div>
     <aside id="readout" class="readout" aria-live="polite"></aside>
   </div>

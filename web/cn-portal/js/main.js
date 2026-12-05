@@ -46,7 +46,6 @@ const el = {
   headline: document.querySelector("#headline"),
   chart: document.querySelector("#chart"),
   track: document.querySelector("#track"),
-  trackTooltip: document.querySelector("#track-tooltip"),
   readout: document.querySelector("#readout"),
   denominator: document.querySelector("#denominator"),
   tableBody: document.querySelector("#peaks tbody"),
@@ -83,7 +82,7 @@ async function main() {
   el.cohort.textContent = manifest.cohort;
   el.badge.hidden = !manifest.synthetic;
 
-  // ── 2b. Fill the dropdowns ─────────────────────────────────────
+  // ── 2b. Fill the caller dropdown ───────────────────────────────
   for (const caller of manifest.callers) {
     el.caller.add(new Option(`${caller.label} (${caller.n_profiled} samples)`, caller.id));
   }
@@ -125,10 +124,12 @@ async function main() {
     onHover,
   });
   const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout, { onPan, onHover });
-  const track = createChromTrack(el.track, el.trackTooltip, {
+  // The track shares the cohort plot's side table (gene / band on hover)
+  const track = createChromTrack(el.track, el.readout, {
     onWindow: (domain, how) => store.set({ domain }, how),
     onPan,
     onHover,
+    onReadoutIdle: () => plot.showIdleReadout(),
   });
 
   const plot = createRecurrencePlot(el.chart, el.readout, {

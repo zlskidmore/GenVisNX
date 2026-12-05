@@ -139,6 +139,8 @@ export function createRecurrencePlot(container, readout, callbacks) {
   function update(state, data, { animate = false } = {}) {
     page = { state, data };
     measure();
+    // Nothing hovered: refresh the resting text (it differs per view)
+    if (!readout.classList.contains("active")) showIdleReadout();
 
     // The frame we want to end up at
     const next = {
@@ -557,8 +559,10 @@ export function createRecurrencePlot(container, readout, callbacks) {
   function showIdleReadout() {
     readout.classList.remove("active");
     readout.innerHTML = `
-      <div class="readout-title muted">Hover the plot</div>
-      <p class="readout-note">The exact gain and loss under the line appear here.</p>`;
+      <div class="readout-title muted">${page?.state.chrom ? "Hover the plot or the track" : "Hover the plot"}</div>
+      <p class="readout-note">${page?.state.chrom
+        ? "Gain and loss under the line, or the gene or band under the pointer, appear here."
+        : "The exact gain and loss under the line appear here."}</p>`;
   }
 
   // ── Another panel is hovered: draw the same dashed line here ────
@@ -627,5 +631,5 @@ export function createRecurrencePlot(container, readout, callbacks) {
       .on("pointerleave", onPointerLeave);
   }
 
-  return { update, showGuide };
+  return { update, showGuide, showIdleReadout };
 }

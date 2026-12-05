@@ -1,16 +1,25 @@
 # Branch review: `web/cn-portal-window`
 
-> **What it changes:** the samples panel is driven by the **zoom**, not by a click.
-> It lists every sample with a counted gain or loss **anywhere in the window you're
-> looking at**, and the list updates as you zoom or move on the chromosome track.
-> Clicking inside the cohort plot no longer does anything: in the genome view you open
-> a chromosome by clicking its name on the x-axis.
+> **What it changes:** the page stops being "click to select" and becomes "look at a
+> window". Everything below the cohort plot follows the window you're viewing:
+>
+> 1. **The samples list follows the zoom.** It lists every sample with a counted gain or
+>    loss *anywhere in the visible window*, and updates as you zoom or move.
+> 2. **Zoom on release, scroll live.** Drawing a range zooms when you let go; sliding
+>    the overview box (or dragging the lower panels sideways) moves the page with you.
+> 3. **Hover values sit in a side table**, never a floating tooltip: one beside the plot
+>    and track, one beside the samples, one beside the log2 plot.
+> 4. **One dashed hover line** runs through all four panels at the pointer's position.
+> 5. **A "?" per panel** opens a pop-up explaining how to read it; the page itself keeps
+>    only the legends.
+> 6. **Chromosomes open from the x-axis names.** Clicking inside the plot does nothing,
+>    and the View dropdown is gone.
 >
 > Built on `web/cn-portal-readout`.
 
 ---
 
-## 1. Look at it (2 minutes)
+## 1. Look at it (3 minutes)
 
 ```bash
 git switch web/cn-portal-window
@@ -19,39 +28,34 @@ python3 -m http.server 8000 --directory web
 
 Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 
+**The samples list follows the window**
 - The header reads **"156/494 samples have a call in chr7:137.0–143.5 Mb: 91 with a
-  loss (at most 89 at one position), 82 with a gain…"**. Losses are listed above gains;
-  each row shows where that sample's segments start and end.
-- **Drag across 140–141 Mb on the track.** The plot zooms, the rows rescale with it, and
-  the list narrows to the samples with calls there.
-- **Slide the overview box**: the plot scrolls with your hand, and the list updates
-  when you let go. **Drag its edges, or draw a new range**: nothing moves until you let
-  go, then the plot zooms to the exact bounds.
+  loss (at most 89 at one position), 82 with a gain…"**. Losses are listed above gains.
+- **Drag across 140–141 Mb on the track.** Nothing moves until you let go; then the plot
+  zooms to exactly those bounds, and the list narrows to the samples with calls there.
+- **Slide the overview box** (top row of the track): the plot scrolls with your hand, and
+  the list updates when you let go.
+- **Grab the samples rows or the log2 plot and drag sideways**: the same live scroll. A
+  short press is still a click, so clicking a row still opens that sample.
 - **Both / Losses / Gains** filters the list (it's in the URL as `show=loss`).
-- **Hover a row**: that sample's calls on the chromosome (where, length, in view or
-  filtered) appear in a fixed table to the right of the panel, like the cohort plot's.
-  Each section of the page is its own two-column grid with the same columns, so all
-  panels stay the same width.
-- Clicking a row still opens that sample's log2 evidence; ↑/↓ still move through the
-  list, and Esc closes it.
-- **Hover the log2 plot** at the bottom: the nearest bin gets a ring, and its value, the
-  segment around it and the caller's call there appear in a fixed table to the right
-  (it says "off the scale" for bins past ±2). Every panel now uses a side table instead
-  of a floating tooltip.
-- **Grab the samples rows or the log2 plot and drag sideways**: every panel moves along
-  the chromosome with you (the same live scroll as the overview box), and the list
-  updates when you let go. A short press is still a click, so clicking a row still opens
-  that sample.
-- **Whole genome: click a chromosome's name on the x-axis** (e.g. "5") to open it. The
-  name under the pointer turns bold. An invisible strip covers the names, so even the
-  small chromosomes whose labels are skipped can be clicked.
-- **The View dropdown is gone**: the x-axis names do its job. From the keyboard, the
-  rows of "Show as a table" still open a chromosome with Enter.
-- **Hover any panel** (plot, track, samples or log2): the same dashed vertical line
-  marks that position in all four, so you can read straight down the page.
-- **Click the "?"** in the top-right corner of any panel: a pop-up explains how to read
-  that plot (Esc, Close or a click outside dismisses it, without stepping back). The
-  sentences that used to sit on the page moved in there; the headers keep only a legend.
+
+**Hover**
+- **Hover anything**: a dashed line marks that position in all four panels, and the
+  panel you're over fills its side table:
+  - the plot → gain and loss at that position
+  - the track → the gene (name, where, length, exons, strand, ID) or the cytoband
+  - a sample row → that sample's calls on the chromosome
+  - the log2 plot → the nearest bin, its segment and the call there
+- Each section of the page is its own two-column grid with the same columns, so all
+  panels stay the same width and share one x-axis.
+
+**Navigation and help**
+- **Whole genome** (← Whole genome): click a chromosome's **name** on the x-axis (e.g.
+  "5") to open it. The name under the pointer turns bold. From the keyboard, the rows of
+  "Show as a table" open a chromosome with Enter.
+- **Click "?"** in any panel's top-right corner. Esc, Close or a click outside dismisses
+  it, without also stepping back.
+- ↑/↓ move through the samples; Esc closes a sample, then returns to the genome.
 
 ---
 
@@ -60,18 +64,24 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 | # | File | What to look for |
 |---|------|------------------|
 | 1 | `web/cn-portal/js/data.js` | ⭐ `membersInWindow`: overlap with a half-open window, losses before gains |
-| 2 | `web/cn-portal/js/main.js` §2h | When the list is recomputed (when the window changes), and the count check |
-| 3 | `web/cn-portal/js/samples-panel.js` | Rows can now hold both directions; no pin |
-| 3b | `web/cn-portal/js/log2-panel.js` | Hover writes the side table (`showIdleReadout` when the pointer leaves) |
-| 3d | `web/cn-portal/js/drag-pan.js` | ⭐ Drag-to-move for the lower panels: click vs. drag, "move" then "end" |
-| 3e | `web/cn-portal/js/track-layout.js` §5 | `shiftWindow`: slide without changing the width, stop at the ends |
-| 3f | `web/cn-portal/js/hover-guide.js` | One hover position (genome bp) shared by every panel through `onHover` → `showGuide` |
-| 3c | `web/cn-portal/index.html` | The help pop-ups: plain HTML with the `popover` attribute, so no JS opens or closes them |
-| 4 | `web/cn-portal/js/recurrence-plot.js` §8 | Click only opens a chromosome; the selection drawing is gone |
-| 5 | `web/cn-portal/js/state.js` | `selection` replaced by `show: "both" \| "gain" \| "loss"` |
-| 6 | `web/cn-portal/test/cn-portal.test.mjs` | `membersInWindow` tests, and the demo-wide check (below) |
+| 2 | `web/cn-portal/js/main.js` §2d–2h | How the panels are wired: `onPan`, `onHover`, and when the list is recomputed |
+| 3 | `web/cn-portal/js/chrom-track.js` §2, §5 | The two brushes (zoom on `"end"`, slide on `"brush"`); hover writes the plot's side table |
+| 4 | `web/cn-portal/js/drag-pan.js` | ⭐ Drag-to-move for the lower panels: click vs. drag, `"move"` then `"end"` |
+| 5 | `web/cn-portal/js/track-layout.js` §4–5 | `clampWindow` and `shiftWindow`: the pure maths behind zooming and sliding |
+| 6 | `web/cn-portal/js/hover-guide.js` | One hover position (genome bp) shared by every panel |
+| 7 | `web/cn-portal/js/samples-panel.js`, `log2-panel.js` | Rows hold both directions; hover writes a side table |
+| 8 | `web/cn-portal/js/recurrence-plot.js` §8 | Only the x-axis names open a chromosome; the readout's idle text |
+| 9 | `web/cn-portal/index.html` | The three grid sections, and the help pop-ups (plain HTML, `popover` attribute) |
+| 10 | `web/cn-portal/js/state.js` | `selection` replaced by `show: "both" \| "gain" \| "loss"` |
+| 11 | `web/cn-portal/test/cn-portal.test.mjs` | `membersInWindow`, `shiftWindow`, `guidePx`, and the demo-wide check |
 
-Run the tests: `node --test web/cn-portal/test/` (25 pass).
+Run the tests:
+
+```bash
+node --test web/cn-portal/test/
+```
+
+26 pass. The annotation converter's tests (`python3 web/cn-portal/tools/test_make_annotation.py`) are unchanged.
 
 ---
 
@@ -86,18 +96,23 @@ position*. The list counts samples with a call *anywhere* in the window. So the 
 always at least the plot's highest step in the window: "91 with a loss (at most 89 at
 one position)" means two more samples have a loss in view that doesn't reach the peak.
 The page checks this every time, and would show an error if the plot ever exceeded the
-list.
+list. Shrink the window to one base pair and the two numbers must be *equal*; the
+demo-wide test checks that at both ends of every recurrence step.
 
-**The old guarantee still holds.** Shrink the window to one base pair and the two
-numbers must be *equal*. The demo-wide test now checks that for both functions, at both
-ends of every recurrence step (over 10,000 checks per caller).
+**Zoom on release, scroll live.** A zoom (a new range, or an edge dragged) acts only on
+the brush's `"end"` event, so it lands on exactly the bounds you drew, as one Back step
+(`"push"`). A slide fires on every movement and updates the address with `"replace"`: no
+animation, no Back step per pixel. The samples list waits for the slide to end, so rows
+don't reshuffle under your hand.
 
-**Zoom on release, scroll live.** Both rows of the track use `d3.brushX`. A zoom (a new
-range, or an edge dragged) acts only on the brush's `"end"` event, so it lands on
-exactly the bounds you drew. Sliding the overview box is a scroll: `event.mode` is
-`"drag"`, and the `"brush"` event fires on every movement, so the plot follows live
-(`"replace"`: no animation, no Back step per pixel). The samples list waits for the
-slide to end, so rows don't reshuffle under your hand.
+**Panels ask; main.js decides.** No panel changes another directly. Each one reports
+what happened (`onPan(window, phase)`, `onHover(bp)`, `onPick(sample)`), and `main.js`
+updates the store or tells every panel (`drawWindow`, `showGuide`). That's why the
+hover line and the drag work the same everywhere, from one small handler each.
+
+**Genome bp as the shared language.** Every panel gets the same x-scale (genome bp →
+px). Hover positions travel between panels as genome bp, not pixels, so a panel can
+check whether the position is inside its own plot before drawing.
 
 ---
 
@@ -106,7 +121,10 @@ slide to end, so rows don't reshuffle under your hand.
 1. A loss call is `[100, 200)`. Is it listed for the window `[200, 300)`? For `[199, 300)`?
 2. Why can "with a loss" be larger than "at most N at one position", but never smaller?
 3. Why does a zoom wait for the brush's `"end"` event, while a slide uses `"brush"`?
-4. The keyboard handler returns early when a `.help:popover-open` exists. What would Esc do without that line?
+4. In `drag-pan.js`, what stops a click on a sample row from also panning the page?
+5. The keyboard handler returns early when a `.help:popover-open` exists. What would Esc do without that line?
+6. The track and the plot share one side table. Why does the track only restore the
+   idle text if `usingReadout` is true?
 
 ---
 
@@ -114,6 +132,7 @@ slide to end, so rows don't reshuffle under your hand.
 
 - **Medium:** show the selected direction only in the plot too (fade the other area when
   `show` is `loss` or `gain`).
+- **Medium:** make ←/→ pan the window by a tenth of its width (hint: `shiftWindow`).
 - **Stretch:** sort rows by segment length instead of start, with a toggle.
 
 ---
@@ -124,5 +143,7 @@ After `web/cn-portal-readout`:
 
 ```bash
 git switch main
+```
+```bash
 git merge --no-ff web/cn-portal-window
 ```

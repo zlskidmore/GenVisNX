@@ -72,7 +72,9 @@ const PRIORITY = { protein_coding: 2, lncRNA: 1 };
 const isUnnamed = (name) => /^ENSG\d/.test(name);
 
 
-export function createChromTrack(container, tooltip, { onWindow, onPan, onHover } = {}) {
+//  readout   the cohort plot's side table (#readout): the gene or band
+//            under the pointer is written there
+export function createChromTrack(container, readout, { onWindow, onPan, onHover, onReadoutIdle } = {}) {
 
   // ── 1. Layers ────────────────────────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "track");
@@ -105,6 +107,7 @@ export function createChromTrack(container, tooltip, { onWindow, onPan, onHover 
   let layout = [];       // genes as drawn this frame (for hover / click)
   let g = 0;             // current geneness
   let ovDragging = false;
+  let usingReadout = false;  // is the side table showing OUR hover right now?
 
 
   // ═══════════════════════════════════════════════════════════════
@@ -442,41 +445,55 @@ export function createChromTrack(container, tooltip, { onWindow, onPan, onHover 
     const pos = x.invert(px) - data.chromInfo.offset;
     let html = null;
 
+    // ── What's under the pointer, as a small table ───────────────
+    //
+    //      CDKN2A  · protein-coding              7q34
+    //      Where    chr9:21.967–21.995 Mb        Where   138.5–143.4 Mb
+    //      Length   27 kb · 3 exons              Stain   gpos50
+    //      Strand   minus
+    //      ID       ENSG00000147889.18
+    //
     const gene = geneAt(px, py);
     if (gene) {
       const G = data.genes;
       const i = gene.i;
       const exonCount = G.exons[i].length / 2;
+      const name = isUnnamed(G.name[i]) ? "unnamed gene" : `<i>${G.name[i]}</i>`;
       html = `
-        <div class="title">${isUnnamed(G.name[i]) ? "unnamed gene" : `<i>${G.name[i]}</i>`}</div>
-        <div class="row muted">${TYPE_LABEL[G.type[i]] ?? G.type[i]} · ${G.strand[i] === "-" ? "minus" : "plus"} strand</div>
-        <div class="row">${data.chromInfo.chrom}:${mb(G.start[i], 3)}–${mb(G.end[i], 3)} Mb
-          <span class="muted">(${kb(Math.round((G.end[i] - G.start[i]) / 1000))} kb, ${exonCount} exon${exonCount === 1 ? "" : "s"})</span></div>
-        <div class="row muted">${G.id[i]}</div>
-        <div class="hint">Click to zoom to this gene.</div>`;
+        <div class="readout-title">${name} <span class="muted">· ${TYPE_LABEL[G.type[i]] ?? G.type[i]}</span></div>
+        <table><tbody>
+          <tr><th scope="row">Where</th><td class="where">${data.chromInfo.chrom}:${mb(G.start[i], 3)}–${mb(G.end[i], 3)} Mb</td></tr>
+          <tr><th scope="row">Length</th><td>${kb(Math.round((G.end[i] - G.start[i]) / 1000))} kb · ${exonCount} exon${exonCount === 1 ? "" : "s"}</td></tr>
+          <tr><th scope="row">Strand</th><td>${G.strand[i] === "-" ? "minus" : "plus"}</td></tr>
+          <tr><th scope="row">ID</th><td class="where">${G.id[i]}</td></tr>
+        </tbody></table>
+        <p class="readout-note">Click to zoom to this gene.</p>`;
     } else if (data.bands) {
       const b = data.bands;
       const k = b.start.findIndex((s, j) => s <= pos && pos < b.end[j]);
       if (k >= 0) {
         html = `
-          <div class="title">${data.chromInfo.chrom.replace(/^chr/, "")}${b.name[k]}</div>
-          <div class="row">${mb(b.start[k], 1)}–${mb(b.end[k], 1)} Mb</div>
-          <div class="row muted">${b.stain[k] === "acen" ? "centromere" : `stain: ${b.stain[k]}`}</div>
-          <div class="hint">Drag across the track to zoom in.</div>`;
+          <div class="readout-title">${data.chromInfo.chrom.replace(/^chr/, "")}${b.name[k]} <span class="muted">· cytoband</span></div>
+          <table><tbody>
+            <tr><th scope="row">Where</th><td class="where">${mb(b.start[k], 1)}–${mb(b.end[k], 1)} Mb</td></tr>
+            <tr><th scope="row">Stain</th><td>${b.stain[k] === "acen" ? "centromere" : b.stain[k]}</td></tr>
+          </tbody></table>
+          <p class="readout-note">Drag across the track to zoom in.</p>`;
       }
     }
     if (!html) return hideHover();
 
-    tooltip.innerHTML = html;
-    tooltip.hidden = false;
-    const tipWidth = tooltip.offsetWidth;
-    const flip = px + 16 + tipWidth > size.width;
-    tooltip.style.left = `${flip ? px - 16 - tipWidth : px + 16}px`;
-    tooltip.style.top = `${Math.max(0, py + 12)}px`;
+    readout.innerHTML = html;
+    readout.classList.add("active");
+    usingReadout = true;
   }
 
+  // The readout belongs to the cohort plot too: when we're done with it,
+  // hand it back in its resting state (only if we'd written to it).
   function hideHover() {
-    tooltip.hidden = true;
+    if (!usingReadout) return;
+    usingReadout = false;
+    onReadoutIdle?.();
   }
 
   return { setData, drawWindow, showGuide };

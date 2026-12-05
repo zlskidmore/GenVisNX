@@ -16,6 +16,7 @@ import {
 import { reduceToPixels } from "../js/profile.js";
 import { stateToHash, hashToState } from "../js/state.js";
 import { geneness, visibleGenes, packGenes, clampWindow, shiftWindow, MIN_WINDOW_BP } from "../js/track-layout.js";
+import { guidePx } from "../js/hover-guide.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -323,4 +324,17 @@ test("shiftWindow: slides a window, keeps its width, stops at the ends", () => {
   assert.deepEqual(shiftWindow([1000, 2000], 300, 1e6), [1300, 2300]);           // plain slide
   assert.deepEqual(shiftWindow([1000, 2000], -5000, 1e6), [0, 1000]);            // stops at the start
   assert.deepEqual(shiftWindow([998000, 999000], 5000, 1e6), [999000, 1e6]);     // stops at the end
+});
+
+
+// ─────────────────────────────────────────────────────────────────
+//  The shared hover line: where (if anywhere) each panel draws it
+// ─────────────────────────────────────────────────────────────────
+test("guidePx: a position inside the plot → its pixel; outside or nothing → null", () => {
+  const x = (bp) => bp / 1000;                     // a stand-in scale: 1 px per kb
+  assert.equal(guidePx(x, 250_000, 50, 800), 250);  // inside
+  assert.equal(guidePx(x, 10_000, 50, 800), null);  // left of the plot area
+  assert.equal(guidePx(x, 900_000, 50, 800), null); // right of it
+  assert.equal(guidePx(x, null, 50, 800), null);    // pointer left every panel
+  assert.equal(guidePx(null, 250_000, 50, 800), null); // panel not drawn yet
 });
