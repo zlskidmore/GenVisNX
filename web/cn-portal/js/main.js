@@ -110,14 +110,28 @@ async function main() {
   // ── 2g. Store → page ───────────────────────────────────────────
   //   Drawing is batched to once per animation frame, so a fast scroll
   //   wheel doesn't queue up dozens of redraws.
+  //
+  //   Should the change ANIMATE?
+  //     yes  opening a chromosome, Back/Forward, Reset zoom, new caller
+  //     no   scroll-zoom and drag-pan ("replace": they follow your hand),
+  //          window resizes, and the very first draw
   let frame = null;
-  const scheduleRender = () => {
-    if (frame === null) frame = requestAnimationFrame(() => { frame = null; render(); });
+  let animateNext = false;
+  const scheduleRender = (_state, _previous, how) => {
+    if (how === "push" || how === "none") animateNext = true;
+    if (frame === null) {
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        const animate = animateNext;
+        animateNext = false;
+        render({ animate });
+      });
+    }
   };
   store.subscribe(scheduleRender);
-  new ResizeObserver(scheduleRender).observe(el.chart);
+  new ResizeObserver(() => scheduleRender()).observe(el.chart);
 
-  async function render() {
+  async function render({ animate = false } = {}) {
     const state = store.get();
     const caller = manifest.callers.find((c) => c.id === state.caller);
     const recurrence = await loadRecurrence(manifest, state.caller);
@@ -130,7 +144,7 @@ async function main() {
       yMax: niceCeil(cohortMaxFraction(recurrence, caller.n_profiled)),
     };
 
-    plot.update(state, data);
+    plot.update(state, data, { animate });
     renderControls(state);
     renderText(state, caller, data);
   }

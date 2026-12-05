@@ -23,12 +23,12 @@ Things to try:
 
 - **Hover** over the genome. The tooltip gives the exact percentage, the count
   ("157/494 samples reported a loss") and the interval.
-- **Click chr7.** The address becomes `#caller=cnvkit&chr=chr7&x=…`. Copy it into a new
+- **Click chr7.** The view glides from the genome into chr7 while its neighbours slide off the edges. The address becomes `#caller=cnvkit&chr=chr7&x=…`. Copy it into a new
   tab and you get the same view back.
 - **Scroll** over the 7q loss near 140 Mb to zoom in, then **drag** to pan.
   The y-axis doesn't change while you zoom.
-- **Back button / Esc** return you to the whole genome.
-- **Caller:** switch to DRAGEN. It has its own N (479) and its own profile.
+- **Back button / Esc** zoom smoothly back out to the whole genome. **Reset zoom** animates too.
+- **Caller:** switch to DRAGEN. The profile morphs into DRAGEN's, which has its own N (479).
 - Open **"Show as a table"**. It has the same numbers, readable without the chart.
 - Make the window narrow, or switch your OS to dark mode.
 
@@ -52,7 +52,7 @@ It checks its own counts against a brute-force count before writing anything.
 | 3 | `web/cn-portal/js/state.js` | The whole view in one object; `stateToHash` / `hashToState` |
 | 4 | `web/cn-portal/js/data.js` | Binary search (`findRow`), and `peakInRange` for the tooltip |
 | 5 | `web/cn-portal/js/profile.js` | ⭐ Why we draw the **max per pixel**, so narrow peaks don't vanish |
-| 6 | `web/cn-portal/js/recurrence-plot.js` | ⭐ The D3: scales, `data().join()`, `d3.area` + `curveStepAfter`, `d3.zoom` |
+| 6 | `web/cn-portal/js/recurrence-plot.js` | ⭐ The D3: scales, `data().join()`, `d3.area` + `curveStepAfter`, **transitions (§4)**, `d3.zoom` |
 | 7 | `web/cn-portal/test/cn-portal.test.mjs` | The worked example as tests (`node --test web/cn-portal/test/`) |
 | – | `web/cn-portal/demo/make_demo.py` | Skim: the fake cohort, and the counting (union → sweep) in plain Python |
 
@@ -83,6 +83,20 @@ fixed before drawing. Zooming changes x only.
 `onChooseChrom` / `onZoom`, and `main.js` updates the store, which redraws everything and
 updates the URL. The next branch adds `selection` and `sample` the same way.
 
+**Transitions.** Everything is placed in *genome* coordinates, so "open chr7" just means
+moving the visible window from `[0, 3.1 Gb)` to chr7's range. `d3.transition().tween()`
+calls our draw function each animation frame with `t` going 0 → 1:
+
+- `d3.interpolateZoom` gives the in-between windows. It's the smooth "zoom out a little,
+  pan, zoom in" path that map apps use, and it also suggests a duration.
+- `d3.interpolateNumber` moves the y-limit, and the blend between two callers' profiles.
+- `d3.easeCubicInOut` starts slow and settles gently.
+
+The chromosome names and bands fade out, and the Mb axis fades in, according to how much
+of the window one chromosome fills, so this works in both directions with no special
+cases. Scroll-zoom and drag-pan are **not** animated, because they should follow your hand
+immediately. If your OS asks for reduced motion, nothing animates.
+
 **d3.zoom** keeps a transform (scale `k`, shift `x`). `transform.rescaleX(baseX)` gives
 the zoomed scale, and its domain is the visible window. Going the other way, from a window
 to a transform, is the small formula in `setUpZoom`.
@@ -95,7 +109,8 @@ to a transform, is the small formula in `setUpZoom`.
 2. What would the genome view look like if `profile.js` averaged each pixel instead of taking the max?
 3. Why does `main.js` use `"replace"` for zoom changes but `"push"` for opening a chromosome?
 4. Where does the gain colour come from? Follow it from CSS to the `<path>`.
-5. Why can't the plot call `store.set` directly? What would go wrong if it kept its own copy of `chrom`?
+5. Why does the caller morph blend **fractions** rather than counts?
+6. Why can't the plot call `store.set` directly? What would go wrong if it kept its own copy of `chrom`?
 
 ---
 
@@ -105,6 +120,7 @@ to a transform, is the small formula in `setUpZoom`.
 - **Easy:** in `make_demo.py`, plant a 5p gain in 30% of samples and regenerate.
 - **Medium:** show the interval's length (in kb or Mb) in the tooltip.
 - **Medium:** add a "Copy link" button that copies `location.href`.
+- **Easy:** try `d3.easeElasticOut` or `d3.easeLinear` in `transitionTo` and see how it feels; change `DURATION_MAX`.
 - **Stretch:** add a thin chromosome ideogram strip above the chromosome view
   (the next branch uses this strip for brushing).
 
