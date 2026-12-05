@@ -77,15 +77,8 @@
     .meter-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
     /* ═════════════════════════════════════════════════════════════
-       3. The filter banner: what's selected, in words, + Clear
+       3. (The "Filtered view" banner is shared: shared/app.css §5)
        ═════════════════════════════════════════════════════════════ */
-    .filter-banner {
-      display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
-      margin: 0 0 16px; padding: 8px 12px;
-      border: 1px solid var(--ink-3); border-radius: 8px;
-      font-size: 14px;
-    }
-    .filter-banner b { font-weight: 600; }
 
     button {
       font: inherit; font-size: 13px; color: var(--ink);
@@ -266,11 +259,8 @@
   </p>
   <p id="error" class="error" hidden></p>
 
-  <!-- ── What's filtered, in words (only when a filter is on) ─ -->
-  <div id="filter-banner" class="filter-banner" role="status" hidden>
-    <span><b>Cohort:</b> <span id="filter-text"></span></span>
-    <button id="clear-filter" type="button">Clear filter</button>
-  </div>
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
 
   <!-- ── Headline numbers (home/tiles.js) ───────────────────── -->
   <div id="tiles" class="tiles"></div>

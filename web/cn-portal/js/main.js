@@ -40,7 +40,8 @@ import { createLog2Panel } from "./log2-panel.js";
 import { createChromTrack } from "./chrom-track.js";
 import { loadCohortView } from "./cohort-view.js";
 import { startNav } from "../../shared/nav.js";
-import { APP_ROOT, describeFilter, hashWithCohortText } from "../../shared/cohort.js";
+import { APP_ROOT, filterToText, hashWithCohortText } from "../../shared/cohort.js";
+import { renderCohortBanner } from "../../shared/cohort-banner.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -49,10 +50,6 @@ import { APP_ROOT, describeFilter, hashWithCohortText } from "../../shared/cohor
 const el = {
   nav: document.querySelector("#app-nav"),
   cohortBanner: document.querySelector("#cohort-banner"),
-  cohortText: document.querySelector("#cohort-text"),
-  cohortCount: document.querySelector("#cohort-count"),
-  cohortChange: document.querySelector("#cohort-change"),
-  cohortClear: document.querySelector("#cohort-clear"),
   cohort: document.querySelector("#cohort-name"),
   badge: document.querySelector("#synthetic-badge"),
   callerField: document.querySelector("#caller-field"),
@@ -173,8 +170,6 @@ async function main() {
 
   // ── 2e. Controls → store ───────────────────────────────────────
   el.caller.addEventListener("change", () => store.set({ caller: el.caller.value }));
-  // Leave the cohort: every sample again (a Back step, like any other change)
-  el.cohortClear.addEventListener("click", () => store.set({ cohort: "", sample: null }));
   el.back.addEventListener("click", () => openChrom(null));
   // Reset zoom keeps the open sample: it only changes the window
   el.reset.addEventListener("click", () => {
@@ -475,10 +470,15 @@ async function main() {
   // ─────────────────────────────────────────────────────────────
   //  3. Everything that isn't the plot
   // ─────────────────────────────────────────────────────────────
-  // ── The cohort banner, the caller dropdown's counts, the sidebar ─
+  // ── The "Filtered view" banner, the caller dropdown's counts, the sidebar ─
   //
-  //    Cohort: classification: Subtype B · tissue: primary
-  //            117 of 494 CNVkit-profiled samples · Change · Show all samples
+  //    FILTERED VIEW  146 of 500 samples                      Clear all
+  //    [ classification: Subtype B × ] [ tissue: primary × ]
+  //    Copy number counts 117 of 494 CNVkit-profiled samples.  Change cohort →
+  //
+  //    Removing a part (or Clear all) is a cohort change like any other:
+  //    it goes through the store, so it's one Back step. The open sample
+  //    is closed, since it may not be in the new cohort.
   function renderCohort(state, view) {
     // the sidebar's links carry the cohort (or none)
     nav.setCohort(view.cohortText);
@@ -489,20 +489,26 @@ async function main() {
       option.textContent = `${caller.label} (${view.counts[caller.id].profiled} samples)`;
     }
 
-    el.cohortBanner.hidden = !view.filtered;
-    if (!view.filtered) return;
-
+    // what THIS page's numbers are out of: the caller's profiled samples
     const caller = manifest.callers.find((c) => c.id === state.caller);
     const n = view.counts[state.caller].profiled;
-    el.cohortText.textContent = describeFilter(view.filter, view.cohort);
-    el.cohortCount.textContent =
-      `${n} of ${caller.n_profiled} ${caller.label}-profiled samples ` +
-      `(${view.nSamples} of ${view.nTotal} samples in the cohort)`;
 
-    // "Change": back to the home page with the same cohort
+    // "Change cohort →": back to the home page with the same cohort
     const home = new URL("index.html", APP_ROOT);
     home.hash = hashWithCohortText("", view.cohortText);
-    el.cohortChange.href = home;
+
+    //    With no cohort in the URL, loadCohortView never reads
+    //    cohort.json, so the view has no filter: say so ({}), which
+    //    hides the banner.
+    renderCohortBanner(el.cohortBanner, {
+      cohort: view.cohort,
+      filter: view.filtered ? view.filter : {},
+      nSamples: view.nSamples,
+      nTotal: view.nTotal,
+      note: `Copy number counts ${n} of ${caller.n_profiled} ${caller.label}-profiled samples.`,
+      changeHref: home,
+      onChange: (next) => store.set({ cohort: filterToText(next, view.cohort), sample: null }),
+    });
   }
 
   function renderControls(state) {

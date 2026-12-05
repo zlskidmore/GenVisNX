@@ -538,19 +538,31 @@ export function hashWithCohortText(hash, text) {
 //  12. Saying the filter in words
 // ─────────────────────────────────────────────────────────────────
 //
-//  { classification: [A, B], "cn:cnvkit": [profiled], purity: {0.4, 0.9} }
-//    → "classification: Subtype A or Subtype B · CNVkit: profiled · purity: 0.40–0.90"
+//  filterParts: one entry per field in the filter, in filterFields()
+//  order. The banner (shared/cohort-banner.js) draws each as an item
+//  you can remove, which is why the key travels with the words.
+//
+//    { classification: [A, B], "cn:cnvkit": [profiled], purity: {0.4, 0.9} }
+//      → [ { key: "classification", text: "classification: Subtype A or Subtype B" },
+//          { key: "purity",         text: "purity: 0.40–0.90" },
+//          { key: "cn:cnvkit",      text: "CNVkit: profiled" } ]
+//
+//  describeFilter: the same, as one line joined with " · ".
 // ─────────────────────────────────────────────────────────────────
-export function describeFilter(filter, cohort) {
+export function filterParts(filter, cohort) {
   return filterFields(cohort)
     .filter(({ key }) => isRange(filter[key]) || filter[key]?.length)
     .map(({ key, label }) => {
       if (isRange(filter[key])) {
         const step = numericStep(cohort, key);
-        return `${label}: ${formatNumber(filter[key].min, step)}–${formatNumber(filter[key].max, step)}`;
+        const range = `${formatNumber(filter[key].min, step)}–${formatNumber(filter[key].max, step)}`;
+        return { key, text: `${label}: ${range}` };
       }
       const values = fieldValues(cohort, key).filter((v) => filter[key].includes(v));
-      return `${label}: ${values.join(" or ")}`;
-    })
-    .join(" · ");
+      return { key, text: `${label}: ${values.join(" or ")}` };
+    });
+}
+
+export function describeFilter(filter, cohort) {
+  return filterParts(filter, cohort).map((part) => part.text).join(" · ");
 }

@@ -90,6 +90,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `web/cohort-summary` | [docs/branches/12-cohort-summary.md](docs/branches/12-cohort-summary.md) | ready for review (built on the one above) |
 | `cohort/csv-numeric` | [docs/branches/13-csv-numeric.md](docs/branches/13-csv-numeric.md) | ready for review (built on the one above) |
 | `web/filter-cards` | [docs/branches/14-filter-cards.md](docs/branches/14-filter-cards.md) | ready for review (built on the one above) |
+| `web/filtered-banner` | [docs/branches/15-filtered-banner.md](docs/branches/15-filtered-banner.md) | ready for review (built on the one above) |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

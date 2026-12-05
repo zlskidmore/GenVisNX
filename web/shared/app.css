@@ -6,6 +6,8 @@
    2. Base text
    3. The page frame: sidebar on the left, the page on the right
    4. The sidebar itself
+   5. The "Filtered view" banner (shared/cohort-banner.js)
+   6. Narrow screens
 
    Each page keeps its OWN styles for its own content (in its
    index.html). Only what must look the same everywhere lives here.
@@ -125,7 +127,50 @@ body.app {
 
 
 /* ═════════════════════════════════════════════════════════════════
-   5. Narrow screens: the sidebar becomes a bar across the top
+   5. The "Filtered view" banner (shared/cohort-banner.js)
+      Shown on every page whenever a cohort filter is on. A firm
+      border (ink, not the faint rule colour) so it reads as "this
+      changes every number below", without borrowing a data colour.
+        line 1   FILTERED VIEW · 27 of 500 samples ········ Clear all
+        line 2   [ purity: 0.55–0.89 × ] [ site: Site 03 × ]
+        line 3   (module pages) what the numbers are out of · Change
+   ═════════════════════════════════════════════════════════════════ */
+.cohort-banner {
+  margin: 0 0 16px; padding: 8px 12px 10px;
+  border: 1.5px solid var(--ink); border-radius: 8px;
+  font-size: 14px;
+}
+.banner-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.banner-label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.banner-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.banner-clear {
+  margin-left: auto;
+  border: none; background: none; padding: 0;
+  font: inherit; font-size: 13px; color: var(--ink); text-decoration: underline; cursor: pointer;
+}
+
+/* ── the removable parts: pills with an × ───────────────────── */
+.banner-parts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 6px 0 0; padding: 0; }
+.banner-remove {
+  display: inline-flex; gap: 8px; align-items: baseline;
+  padding: 2px 6px 2px 10px; margin: 0;
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface-2); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.banner-remove:hover { border-color: var(--ink-3); }
+.banner-remove:hover .banner-x { color: var(--ink); }
+.banner-x { color: var(--ink-3); font-size: 15px; line-height: 1; }
+
+/* ── module pages: the denominator, and the way back ────────── */
+.banner-note { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+.banner-change { color: var(--ink); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   6. Narrow screens: the sidebar becomes a bar across the top
    ═════════════════════════════════════════════════════════════════ */
 @media (max-width: 760px) {
   /* one column; the bar takes only the height it needs (auto), the

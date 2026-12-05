@@ -40,14 +40,7 @@
     }
     .muted { color: var(--ink-2); }
 
-    /* ── The cohort banner: which samples every number below counts ── */
-    .cohort-banner {
-      display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline;
-      margin: 0 0 14px; padding: 8px 12px;
-      border: 1px solid var(--ink-3); border-radius: 8px;
-      font-size: 14px;
-    }
-    .cohort-banner a { color: var(--ink); }
+    /* (The "Filtered view" banner is shared: shared/app.css §5) */
 
     /* ── Controls: one row above the chart ───────────────────── */
     .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
@@ -279,13 +272,8 @@
     <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
   </p>
 
-  <!-- ── The cohort chosen on the home page (only when one is) ─ -->
-  <div id="cohort-banner" class="cohort-banner" role="status" hidden>
-    <span><b>Cohort:</b> <span id="cohort-text"></span></span>
-    <span id="cohort-count" class="muted"></span>
-    <a id="cohort-change" href="../index.html">Change</a>
-    <button id="cohort-clear" type="button">Show all samples</button>
-  </div>
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
 
   <!-- ── Controls ───────────────────────────────────────────── -->
   <div class="controls">

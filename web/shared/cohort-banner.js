@@ -1,0 +1,147 @@
+// ═════════════════════════════════════════════════════════════════
+//  cohort-banner.js · "Filtered view": the one banner every page shows
+// ═════════════════════════════════════════════════════════════════
+//
+//  Whenever a cohort filter is on, every page says so at the top, the
+//  same way, so a number is never read as "the whole study" by mistake:
+//
+//    ┌─────────────────────────────────────────────────────────────┐
+//    │ FILTERED VIEW  27 of 500 samples                  Clear all │
+//    │ [ purity: 0.55–0.89  × ] [ site: Site 03  × ]               │
+//    │ Copy number counts 27 of 494 CNVkit-profiled samples.       │  ← module pages
+//    │ Change cohort →                                             │  ← module pages
+//    └─────────────────────────────────────────────────────────────┘
+//
+//  • Each part of the filter is an item with × to remove just that part.
+//  • Clear all removes the whole filter.
+//  • A module page adds a line saying what ITS numbers are out of
+//    (`note`), and a link back to the home page to change the cohort.
+//  • With no filter, the banner is hidden: no banner = whole study.
+//
+//  Like the filter cards, this file only DRAWS. It calls
+//  onChange(newFilter); each page turns that into its URL, which
+//  redraws the page (and this banner with it).
+//
+//  USE IT
+//      <div id="cohort-banner"></div>
+//      import { renderCohortBanner } from "../shared/cohort-banner.js";
+//      renderCohortBanner(container, { cohort, filter, nSamples, nTotal, onChange });
+//
+//  Styles: shared/app.css §5.
+// ═════════════════════════════════════════════════════════════════
+
+import { clearField, filterParts, isFiltered } from "./cohort.js";
+
+
+// ─────────────────────────────────────────────────────────────────
+//  1. Small helpers
+// ─────────────────────────────────────────────────────────────────
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const formatCount = (n) => n.toLocaleString("en-US");
+
+
+// ─────────────────────────────────────────────────────────────────
+//  2. The headline count (pure: tested in Node)
+// ─────────────────────────────────────────────────────────────────
+//
+//  "27 of 500 samples", or "1 of 500 samples" (no awkward "1 samples"
+//  problem: the noun follows the TOTAL, which is always plural here)
+// ─────────────────────────────────────────────────────────────────
+export function bannerCount(nSamples, nTotal) {
+  return `${formatCount(nSamples)} of ${formatCount(nTotal)} samples`;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  3. Draw the banner
+// ─────────────────────────────────────────────────────────────────
+//
+//  container   an empty element; this function fills (or hides) it
+//  options
+//    cohort      the loaded cohort.json
+//    filter      the current filter ({} = none)
+//    nSamples    samples in the cohort
+//    nTotal      samples in the study
+//    onChange    (newFilter) => …   the page writes it to its URL
+//    note        optional: what this page's numbers are out of
+//    changeHref  optional: link to the home page with this cohort
+//
+//  KEYBOARD: removing an item redraws the banner, which would drop
+//  focus. If focus was in the banner, it moves to the item that took
+//  the removed one's place (or Clear all, or nothing if the banner
+//  is now hidden).
+// ─────────────────────────────────────────────────────────────────
+export function renderCohortBanner(container, { cohort, filter = {}, nSamples, nTotal, onChange, note, changeHref }) {
+  // ── where was focus? (an index among the × buttons, or "clear") ─
+  const active = document.activeElement;
+  const hadFocus = container.contains(active) ? (active.dataset.focusSlot ?? null) : null;
+
+  container.classList.add("cohort-banner");
+  container.setAttribute("role", "region");
+  container.setAttribute("aria-label", "Filtered view");
+
+  // ── no filter: no banner ───────────────────────────────────────
+  if (!isFiltered(filter)) {
+    container.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+  container.hidden = false;
+
+  // ── line 1: label, count, Clear all ────────────────────────────
+  //    The count is a live region: a screen reader hears
+  //    "27 of 500 samples" after each change.
+  const head = make("div", "banner-head");
+  const count = make("span", "banner-count", bannerCount(nSamples, nTotal));
+  count.setAttribute("role", "status");
+  const clearAll = make("button", "banner-clear", "Clear all");
+  clearAll.type = "button";
+  clearAll.dataset.focusSlot = "clear";
+  clearAll.addEventListener("click", () => onChange({}));
+  head.append(make("span", "banner-label", "Filtered view"), count, clearAll);
+
+  // ── line 2: one removable item per part of the filter ──────────
+  const parts = filterParts(filter, cohort);
+  const list = make("ul", "banner-parts");
+  parts.forEach((part, index) => {
+    const item = make("li", "banner-part");
+    const remove = make("button", "banner-remove");
+    remove.type = "button";
+    remove.dataset.focusSlot = String(index);
+    remove.setAttribute("aria-label", `Remove ${part.text}`);
+    remove.append(make("span", null, part.text), make("span", "banner-x", "×"));
+    remove.lastChild.setAttribute("aria-hidden", "true");
+    remove.addEventListener("click", () => onChange(clearField(filter, part.key)));
+    item.append(remove);
+    list.append(item);
+  });
+
+  container.replaceChildren(head, list);
+
+  // ── line 3 (module pages): what these numbers are out of ───────
+  if (note || changeHref) {
+    const foot = make("p", "banner-note");
+    if (note) foot.append(make("span", null, note));
+    if (changeHref) {
+      const link = make("a", "banner-change", "Change cohort →");
+      link.href = changeHref;
+      foot.append(link);
+    }
+    container.append(foot);
+  }
+
+  // ── put focus back where it was ────────────────────────────────
+  if (hadFocus !== null) {
+    const removes = [...list.querySelectorAll(".banner-remove")];
+    const target = hadFocus === "clear"
+      ? clearAll
+      : removes[Math.min(Number(hadFocus), removes.length - 1)] ?? clearAll;
+    target.focus();
+  }
+}

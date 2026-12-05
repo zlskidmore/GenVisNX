@@ -392,3 +392,39 @@ test("demo: a purity range and a class narrow together", () => {
     assert.ok(cohort.samples.purity[i] >= 0.6 && cohort.samples.purity[i] <= 0.9);
   }
 });
+
+
+// ═════════════════════════════════════════════════════════════════
+//  8. The "Filtered view" banner (web/filtered-banner)
+// ═════════════════════════════════════════════════════════════════
+//
+//  The banner draws one removable item per filterParts() entry, so
+//  each entry must carry its field's key (what × removes) and its words.
+import { filterParts } from "../cohort.js";
+import { bannerCount } from "../cohort-banner.js";
+
+test("filterParts: one part per field, in field order, with its key", () => {
+  const filter = { "cn:dragen": [NOT_RUN], purity: { min: 0.5, max: 0.7 }, classification: ["B", "A"] };
+  assert.deepEqual(filterParts(filter, WITH_PURITY), [
+    { key: "classification", text: "classification: A or B" },
+    { key: "purity", text: "purity: 0.50–0.70" },
+    { key: "cn:dragen", text: "DRAGEN: not run" },
+  ]);
+  assert.deepEqual(filterParts({}, WITH_PURITY), []);
+});
+
+test("describeFilter is the parts joined", () => {
+  const filter = { classification: ["A"], purity: { min: 0.5, max: 0.7 } };
+  assert.equal(describeFilter(filter, WITH_PURITY), "classification: A · purity: 0.50–0.70");
+});
+
+test("removing a part leaves the others (what × does)", () => {
+  const filter = { classification: ["A"], purity: { min: 0.5, max: 0.7 } };
+  const [first] = filterParts(filter, WITH_PURITY);
+  assert.deepEqual(clearField(filter, first.key), { purity: { min: 0.5, max: 0.7 } });
+});
+
+test("bannerCount: thousands separated, noun follows the total", () => {
+  assert.equal(bannerCount(27, 500), "27 of 500 samples");
+  assert.equal(bannerCount(1, 12000), "1 of 12,000 samples");
+});

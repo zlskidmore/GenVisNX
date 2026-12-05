@@ -14,17 +14,19 @@
 //                                  ▼
 //                               draw()
 //                    reads the filter from the URL, then:
-//                      rowsMatching() ─► tiles, filter bar, table,
-//                                        banner, sidebar links
+//                      rowsMatching() ─► tiles, filter cards, table,
+//                                        "Filtered view" banner,
+//                                        sidebar links
 //
 //    Because every change goes through the URL, Back undoes a click,
 //    and a copied link reopens the same cohort.
 // ═════════════════════════════════════════════════════════════════
 
 import {
-  APP_ROOT, loadCohort, summarise, rowsMatching, isFiltered, describeFilter,
+  APP_ROOT, loadCohort, summarise, rowsMatching, isFiltered,
   filterToText, textToFilter, cohortTextFromHash, hashWithCohortText,
 } from "../shared/cohort.js";
+import { renderCohortBanner } from "../shared/cohort-banner.js";
 import { startNav } from "../shared/nav.js";
 import { renderTiles } from "./tiles.js";
 import { renderFilterBar } from "./filter-bar.js";
@@ -38,9 +40,7 @@ const el = {
   nav: document.querySelector("#app-nav"),
   cohort: document.querySelector("#cohort-name"),
   badge: document.querySelector("#synthetic-badge"),
-  banner: document.querySelector("#filter-banner"),
-  bannerText: document.querySelector("#filter-text"),
-  clear: document.querySelector("#clear-filter"),
+  banner: document.querySelector("#cohort-banner"),
   tiles: document.querySelector("#tiles"),
   filters: document.querySelector("#filters"),
   tableTitle: document.querySelector("#table-title"),
@@ -81,9 +81,13 @@ function draw(cohort, whole, nav) {
     return url;
   };
 
-  // ── c. the banner: what's filtered, in words ─────────────────
-  el.banner.hidden = !isFiltered(filter);
-  el.bannerText.textContent = describeFilter(filter, cohort);
+  // ── c. the "Filtered view" banner (hidden when nothing is) ───
+  renderCohortBanner(el.banner, {
+    cohort, filter,
+    nSamples: rows.length,
+    nTotal: whole.samples,
+    onChange: (next) => setFilter(cohort, next),
+  });
 
   // ── d. tiles, filter buttons, table ──────────────────────────
   renderTiles(el.tiles, summary, whole, cohort.attributes, resolve);
@@ -111,7 +115,6 @@ async function start() {
   const whole = summarise(cohort);
 
   // ── draw now, and again whenever the URL's filter changes ────
-  el.clear.addEventListener("click", () => setFilter(cohort, {}));
   window.addEventListener("hashchange", () => draw(cohort, whole, nav));
   draw(cohort, whole, nav);
 }
