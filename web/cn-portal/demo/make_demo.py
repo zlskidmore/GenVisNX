@@ -20,7 +20,7 @@
 
    …and the inputs for the app's home page (who the samples are):
 
-     web/data/demo/cohort.tsv        the sample sheet: subject, class,
+     web/data/demo/cohort.csv        the sample sheet: subject, class,
                                      tissue, timepoint, sex
      web/data/demo/cn-manifest.tsv   which samples each caller profiled
 
@@ -510,21 +510,56 @@ def write_calls(caller_id, calls):
         (folder / f"{chrom}.json").write_text(json.dumps(cols, separators=(",", ":")))
 
 
+# ─────────────────────────────────────────────────────────────────
+#  Two extra sheet columns, to exercise the engine's type detection:
+#
+#    purity   a NUMBER (the sample's tumour fraction, as the CN data
+#             was simulated with), blank for a few samples, as real
+#             sheets have gaps
+#    site     a CATEGORY with many values (the collecting hospital)
+#
+#  Each uses its own seeded RNG, so adding them leaves every other
+#  "random" choice, and so all the CN data, exactly as it was.
+# ─────────────────────────────────────────────────────────────────
+SITES = [f"Site {n:02d}" for n in range(1, 13)]     # 12 hospitals
+PURITY_MISSING_RATE = 0.04
+
+
+def purity_cell(sample):
+    """purity_of(sample) rounded to 2 decimals, or "" (missing) now and then."""
+    if random.Random(f"{SEED}/purity-missing/{sample}").random() < PURITY_MISSING_RATE:
+        return ""
+    return f"{purity_of(sample):.2f}"
+
+
+def site_of(subject_id):
+    """One site per subject: both of a subject's samples come from one hospital."""
+    return random.Random(f"{SEED}/site/{subject_id}").choice(SITES)
+
+
 def write_cohort_inputs(samples, cohort, statuses):
-    """The two TSVs the engine joins into web/data/demo/cohort.json.
+    """The sample sheet (CSV) and CN manifest (TSV) the engine joins
+    into web/data/demo/cohort.json.
 
     statuses = [(caller_id, sample_id, "profiled" | "failed"), ...]
     """
     COHORT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # ── the sample sheet: one row per sample ────────────────────
-    columns = ["subject_id", "sample_id", "classification", "tissue", "timepoint", "sex"]
+    # ── the sample sheet: one row per sample, comma-separated ───
+    #   (no value contains a comma, so no quoting is needed)
+    columns = ["subject_id", "sample_id", "classification", "tissue", "timepoint", "sex",
+               "purity", "site"]
     lines = ["# Synthetic demo cohort, made by web/cn-portal/demo/make_demo.py. No patient data.",
-             "\t".join(columns)]
+             ",".join(columns)]
     for sample in samples:
-        row = {**cohort[sample], "sample_id": sample}
-        lines.append("\t".join(row[col] for col in columns))
-    (COHORT_DIR / "cohort.tsv").write_text("\n".join(lines) + "\n")
+        row = {
+            **cohort[sample],
+            "sample_id": sample,
+            "purity": purity_cell(sample),
+            "site": site_of(cohort[sample]["subject_id"]),
+        }
+        lines.append(",".join(row[col] for col in columns))
+    (COHORT_DIR / "cohort.csv").write_text("\n".join(lines) + "\n")
 
     # ── the CN manifest: one row per caller × sample ────────────
     lines = ["# Synthetic demo CN manifest, made by web/cn-portal/demo/make_demo.py.",
@@ -610,7 +645,7 @@ def main():
     (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=1))
     write_cohort_inputs(samples, cohort, statuses)
     n_subjects = len({info["subject_id"] for info in cohort.values()})
-    print(f"cohort: {len(samples)} samples from {n_subjects} subjects → {COHORT_DIR}/cohort.tsv, cn-manifest.tsv")
+    print(f"cohort: {len(samples)} samples from {n_subjects} subjects → {COHORT_DIR}/cohort.csv, cn-manifest.tsv")
     if bin_chroms:
         print(f"per-sample log2 bins for: {', '.join(bin_chroms)}  (gitignored)")
     print(f"wrote {OUT_DIR}")

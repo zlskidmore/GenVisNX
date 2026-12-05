@@ -255,3 +255,43 @@ test("demo: 'CNVkit profiled' gives the CN page's own N", () => {
   const cnvkit = cnPage.callers.find((c) => c.id === "cnvkit");
   assert.equal(rowsMatching(cohort, { "cn:cnvkit": ["profiled"] }).length, cnvkit.n_profiled);
 });
+
+
+// ═════════════════════════════════════════════════════════════════
+//  6. Numeric attributes (cohort/csv-numeric)
+// ═════════════════════════════════════════════════════════════════
+//
+//  The engine marks each attribute "numeric" or "category". Until the
+//  range slider exists (web/filter-cards), numeric ones are not filter
+//  fields: listing every distinct purity as a checkbox would be useless.
+import { attributeType } from "../cohort.js";
+
+const WITH_PURITY = {
+  ...FILTERABLE,
+  attributes: ["classification", "tissue", "purity"],
+  attribute_types: { classification: "category", tissue: "category", purity: "numeric" },
+  samples: { ...FILTERABLE.samples, purity: [0.46, 0.44, null, 0.77, 0.6] },
+};
+
+test("attributeType: read from attribute_types, category when it's absent", () => {
+  assert.equal(attributeType(WITH_PURITY, "purity"), "numeric");
+  assert.equal(attributeType(WITH_PURITY, "tissue"), "category");
+  assert.equal(attributeType(FILTERABLE, "tissue"), "category");   // older cohort.json
+});
+
+test("numeric attributes are not filter fields yet, and are ignored in the URL", () => {
+  const keys = filterFields(WITH_PURITY).map((f) => f.key);
+  assert.ok(!keys.includes("purity"));
+  assert.ok(keys.includes("tissue"));
+  assert.deepEqual(textToFilter("purity:0.46;tissue:primary", WITH_PURITY), { tissue: ["primary"] });
+});
+
+test("demo: purity arrives as numbers, site as a many-valued category", () => {
+  const cohort = read("../../data/demo/cohort.json");
+  assert.equal(attributeType(cohort, "purity"), "numeric");
+  assert.equal(attributeType(cohort, "site"), "category");
+  const purity = cohort.samples.purity.filter((p) => p !== null);
+  assert.ok(purity.length > 450 && purity.length < 500, "a few purities are missing");
+  assert.ok(purity.every((p) => typeof p === "number" && p >= 0.35 && p <= 0.9));
+  assert.equal(fieldValues(cohort, "site").length, 12);
+});

@@ -7,13 +7,15 @@
 //
 //      {
 //        cohort: "Synthetic demo cohort", synthetic: true,
-//        attributes: ["classification", "tissue", "timepoint", "sex"],
+//        attributes: ["classification", "tissue", "timepoint", "sex", "purity", "site"],
+//        attribute_types: { classification: "category", …, purity: "numeric" },
 //        modules: [ { id: "cn", label: "Copy number", href: "cn-portal/",
 //                     callers: [ { id: "cnvkit", label: "CNVkit" }, … ] } ],
 //        samples: {
 //          subject_id: ["P001", "P001", …],
 //          sample_id:  ["S001", "S002", …],
 //          classification: [...], …,
+//          purity:     [0.46, 0.44, null, …]               numbers, not text
 //          "cn:cnvkit": ["profiled", "failed", null, …]    null = not run
 //        }
 //      }
@@ -189,11 +191,25 @@ export function summarise(cohort, rows = allRows(cohort)) {
 //     { key: "cn:cnvkit", label: "CNVkit", group: "Copy number" }, … ]
 //
 //   `group` is null for sheet attributes, or the module's label.
+//
+//   NUMERIC attributes (purity) are left out FOR NOW: a list of every
+//   distinct purity value would be a useless filter. They get a range
+//   slider in a later branch (web/filter-cards); until then they show
+//   in the sample table but can't be filtered on, and a "purity:" in
+//   the URL is ignored like any unknown field.
 export const NOT_RUN = "not run";
 const STATUS_ORDER = ["profiled", "failed", NOT_RUN];
 
+// "numeric" or "category". A cohort.json made before attribute_types
+// existed has text columns only, so a missing type means category.
+export function attributeType(cohort, attr) {
+  return cohort.attribute_types?.[attr] ?? "category";
+}
+
 export function filterFields(cohort) {
-  const attributes = cohort.attributes.map((attr) => ({ key: attr, label: attr, group: null }));
+  const attributes = cohort.attributes
+    .filter((attr) => attributeType(cohort, attr) === "category")     // see above
+    .map((attr) => ({ key: attr, label: attr, group: null }));
   const statuses = cohort.modules.flatMap((m) => m.callers.map((c) => ({
     key: coverageColumn(m.id, c.id), label: c.label, group: m.label,
   })));

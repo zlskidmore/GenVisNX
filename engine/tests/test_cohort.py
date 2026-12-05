@@ -21,6 +21,7 @@ import pytest
 from genvisnx.cn_manifest import read_manifest
 from genvisnx.cohort import (
     attribute_columns,
+    attribute_types,
     build_cohort,
     cohort_to_json,
     join_cn_module,
@@ -38,7 +39,7 @@ DEMO = Path(__file__).parents[2] / "web" / "data" / "demo"
 
 
 def write_tsv(tmp_path: Path, name: str, text: str) -> Path:
-    """Write a small TSV for a one-off test case."""
+    """Write a small sheet (TSV, or CSV if the name ends .csv) for one test."""
     path = tmp_path / name
     path.write_text(text)
     return path
@@ -91,6 +92,71 @@ def test_sheet_colon_in_column_name_is_refused(tmp_path):
     path = write_tsv(tmp_path, "s.tsv", "subject_id\tsample_id\tcn:cnvkit\nP1\tS1\tprofiled\n")
     with pytest.raises(ValueError, match="reserved"):
         read_sample_sheet(path)
+
+
+# ═════════════════════════════════════════════════════════════════
+#  1b. CSV sheets and numeric attributes (cohort/csv-numeric)
+# ═════════════════════════════════════════════════════════════════
+#
+#   One small sheet, written as CSV, with every kind of column:
+#
+#     purity   decimals, one blank           → numeric (Float64)
+#     stage    whole numbers                 → numeric (Int64)
+#     grade    numbers but one "high"        → category (text)
+#     site     names                         → category
+# ─────────────────────────────────────────────────────────────────
+MIXED_CSV = (
+    "# a comment line, ignored as in TSVs\n"
+    "subject_id,sample_id,purity,stage,grade,site\n"
+    "P1,S1,0.62,1,2,Site 01\n"
+    "P1,S2,,2,3,Site 01\n"
+    "P2,S3, 0.48 ,3,high,Site 02\n"
+)
+
+
+def test_csv_sheet_is_read_like_a_tsv(tmp_path):
+    sheet = read_sample_sheet(write_tsv(tmp_path, "s.csv", MIXED_CSV))
+    assert sheet.columns == ["subject_id", "sample_id", "purity", "stage", "grade", "site"]
+    assert sheet["sample_id"].to_list() == ["S1", "S2", "S3"]
+    assert sheet["site"].to_list() == ["Site 01", "Site 01", "Site 02"]
+
+
+def test_numeric_columns_become_numbers(tmp_path):
+    sheet = read_sample_sheet(write_tsv(tmp_path, "s.csv", MIXED_CSV))
+    assert sheet.schema["purity"] == pl.Float64
+    assert sheet["purity"].to_list() == [0.62, None, 0.48]     # blank stays missing
+    assert sheet.schema["stage"] == pl.Int64                   # whole numbers stay whole
+    assert sheet["stage"].to_list() == [1, 2, 3]
+
+
+def test_one_word_keeps_a_column_as_text(tmp_path):
+    sheet = read_sample_sheet(write_tsv(tmp_path, "s.csv", MIXED_CSV))
+    assert sheet.schema["grade"] == pl.String
+    assert sheet["grade"].to_list() == ["2", "3", "high"]
+
+
+def test_attribute_types(tmp_path):
+    sheet = read_sample_sheet(write_tsv(tmp_path, "s.csv", MIXED_CSV))
+    assert attribute_types(sheet) == {
+        "purity": "numeric", "stage": "numeric", "grade": "category", "site": "category",
+    }
+
+
+def test_empty_or_infinite_columns_stay_categories(tmp_path):
+    #   an all-blank column has nothing to be numeric about, and "inf"
+    #   parses as a number but can't be drawn on a slider
+    path = write_tsv(tmp_path, "s.tsv",
+                     "subject_id\tsample_id\tnotes\tratio\nP1\tS1\t\t1\nP2\tS2\t\tinf\n")
+    sheet = read_sample_sheet(path)
+    assert attribute_types(sheet) == {"notes": "category", "ratio": "category"}
+
+
+def test_numbers_are_json_numbers(tmp_path):
+    sheet = read_sample_sheet(write_tsv(tmp_path, "s.csv", MIXED_CSV))
+    data = cohort_to_json(sheet, attribute_columns(sheet), "Test", synthetic=True)
+    assert data["attribute_types"]["purity"] == "numeric"
+    assert data["samples"]["purity"] == [0.62, None, 0.48]
+    assert data["samples"]["grade"] == ["2", "3", "high"]
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -160,6 +226,9 @@ def test_json_shape():
     assert data["cohort"] == "Test"
     assert data["synthetic"] is True
     assert data["attributes"] == ["classification", "tissue", "sex"]   # no "cn:…" here
+    assert data["attribute_types"] == {
+        "classification": "category", "tissue": "category", "sex": "category",
+    }
     assert data["modules"] == [{
         "id": "cn", "label": "Copy number", "href": "cn-portal/",
         "callers": [{"id": "generic", "label": "Generic table"}],
@@ -202,7 +271,7 @@ def test_cli(tmp_path, capsys):
 def test_demo_cohort_json_is_up_to_date(tmp_path):
     rebuilt = tmp_path / "cohort.json"
     main([
-        str(DEMO / "cohort.tsv"),
+        str(DEMO / "cohort.csv"),
         "--module", f"cn={DEMO / 'cn-manifest.tsv'}",
         "--name", "Synthetic demo cohort",
         "--synthetic",

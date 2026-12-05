@@ -12,23 +12,27 @@
    This file reads it, attaches each module's status to every sample,
    and writes ONE table the home page (and every module) filters on.
 
-       cohort.tsv ─────────────┐
+       cohort.csv ─────────────┐
        (who the samples are)   │
                                ├──► join ──► cohort.json
        cn manifest.tsv ────────┘             one row per sample:
        (what CN did per sample)              identity + attributes
                                              + "cn:cnvkit" status …
 
- THE SAMPLE SHEET (tab-separated, one row per sample)
+ THE SAMPLE SHEET (one row per sample; .csv, or .tsv/.txt for tabs)
 
-     subject_id  sample_id  classification  tissue   timepoint  sex
-     P001        S001       Subtype A       primary  diagnosis  XX
-     P001        S002       Subtype A       primary  relapse    XX
-     P002        S003       Subtype B       primary  diagnosis  XY
+     subject_id,sample_id,classification,tissue,timepoint,sex,purity
+     P001,S001,Subtype A,primary,diagnosis,XX,0.62
+     P001,S002,Subtype A,primary,relapse,XX,0.48
+     P002,S003,Subtype B,primary,diagnosis,XY,
 
    • subject_id and sample_id are REQUIRED. sample_id must be unique.
    • EVERY other column is an "attribute": the home page offers a filter
      for it automatically. Add a column, get a filter. No code changes.
+   • An attribute is NUMERIC if every value it has is a number (blanks
+     are fine): purity above. Numeric attributes get a range filter;
+     everything else is a CATEGORY with a value list. Whole numbers
+     stay whole (1, 2, 3); others are decimals (0.62).
    • sex, if present, is tidied the same way as in the CN manifest
      (female/F/XX → XX, male/M/XY → XY, anything else → unknown).
 
@@ -36,7 +40,8 @@
 
      {
        "cohort": "…", "synthetic": true,
-       "attributes": ["classification", "tissue", "timepoint", "sex"],
+       "attributes": ["classification", "tissue", "timepoint", "sex", "purity"],
+       "attribute_types": { "classification": "category", …, "purity": "numeric" },
        "modules": [ { "id": "cn", "label": "Copy number", "href": "cn-portal/",
                       "callers": [ {"id": "cnvkit", "label": "CNVkit"}, … ] } ],
        "samples": {
@@ -53,13 +58,13 @@
       (Sex sets the chrX/chrY baseline, so a mix-up changes the counts.)
 
  R ANALOGY
-   sheet  <- fread("cohort.tsv")
+   sheet  <- fread("cohort.csv")          # fread also guesses number columns
    status <- dcast(fread("manifest.tsv"), sample_id ~ caller, value.var = "status")
    stopifnot(all(status$sample_id %in% sheet$sample_id))
    cohort <- merge(sheet, status, by = "sample_id", all.x = TRUE)
 
  COMMAND LINE
-   uv run genvisnx-cohort cohort.tsv --module cn=manifest.tsv \\
+   uv run genvisnx-cohort cohort.csv --module cn=manifest.tsv \\
        --name "My cohort" -o out/cohort.json
 ═══════════════════════════════════════════════════════════════════
 """
@@ -99,14 +104,75 @@ ID_COLUMNS = ["subject_id", "sample_id"]
 # ═════════════════════════════════════════════════════════════════
 #  1. Read the sample sheet
 # ═════════════════════════════════════════════════════════════════
+
+# The two kinds of attribute (see the header)
+NUMERIC = "numeric"
+CATEGORY = "category"
+
+
+def read_table_as_text(path: Path) -> pl.DataFrame:
+    """Read a .csv or a tab-separated file, every column as text.
+
+    The extension picks the separator: .csv → comma, anything else → tab.
+    Same rules as read_tsv_as_text (lower-cased headers, "#" comments,
+    NA/blank → null), so both formats behave identically.
+    """
+    if path.suffix.lower() != ".csv":
+        return read_tsv_as_text(path)
+    df = pl.read_csv(
+        path,
+        separator=",",
+        comment_prefix="#",
+        infer_schema=False,
+        null_values=["", "NA", "NaN", "na", "nan", "null"],
+    )
+    return df.rename({name: name.strip().lower() for name in df.columns})
+
+
+def make_numeric_columns_numbers(sheet: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+    """Turn every attribute whose values are ALL numbers into a number column.
+
+    A column is numeric when converting it to a number loses nothing:
+    every value that was there before is still there after (so one stray
+    "high" keeps the whole column as text), and there is at least one
+    value. Like checking !anyNA(as.numeric(x[!is.na(x)])) in R.
+
+    Whole numbers become integers (stage 1, 2, 3), the rest decimals.
+    """
+    for col in columns:
+        values = sheet[col]
+        as_number = values.cast(pl.Float64, strict=False)   # failures → null
+
+        has_values = values.null_count() < sheet.height
+        nothing_lost = as_number.null_count() == values.null_count()
+        all_finite = as_number.drop_nulls().is_finite().all()
+        if not (has_values and nothing_lost and all_finite):
+            continue                                        # stays a category
+
+        whole = (as_number.drop_nulls() % 1 == 0).all()
+        sheet = sheet.with_columns(as_number.cast(pl.Int64 if whole else pl.Float64).alias(col))
+    return sheet
+
+
+def attribute_types(table: pl.DataFrame) -> dict[str, str]:
+    """{"classification": "category", "purity": "numeric", ...}
+
+    Read straight from the column types, like sapply(dt, is.numeric) in R.
+    """
+    return {
+        col: NUMERIC if table.schema[col].is_numeric() else CATEGORY
+        for col in attribute_columns(table)
+    }
+
+
 def read_sample_sheet(path: str | Path) -> pl.DataFrame:
     """Read a sample sheet: subject_id, sample_id, then any attributes.
 
-    Every column stays TEXT. An attribute like "stage" with values 1–4
-    is still a category to filter on, not a number to add up.
+    Attributes whose values are all numbers become number columns; the
+    rest stay text (categories).
     """
     path = Path(path)
-    raw = read_tsv_as_text(path)          # every column text, headers lower-cased
+    raw = read_table_as_text(path)        # every column text, headers lower-cased
 
     # ── 1. The two ID columns are present ────────────────────────
     missing = [col for col in ID_COLUMNS if col not in raw.columns]
@@ -148,8 +214,12 @@ def read_sample_sheet(path: str | Path) -> pl.DataFrame:
         ids = sorted(dupes["sample_id"].unique().to_list())
         raise ValueError(f"{path.name}: sample(s) listed more than once: {ids[:10]}")
 
-    # ── 5. ID columns first, attributes after, in the file's order ─
+    # ── 5. Numbers: attributes that are all numbers become numeric ─
+    #   (sex is never numeric: it was just tidied to XX / XY / null)
     attributes = [col for col in sheet.columns if col not in ID_COLUMNS]
+    sheet = make_numeric_columns_numbers(sheet, [col for col in attributes if col != "sex"])
+
+    # ── 6. ID columns first, attributes after, in the file's order ─
     return sheet.select(ID_COLUMNS + attributes)
 
 
@@ -275,11 +345,14 @@ def cohort_to_json(cohort: pl.DataFrame, attributes: list[str], name: str, synth
 
     # ── 2. Columnar samples: {column: [values…]} ─────────────────
     #   to_dict(as_series=False) gives plain Python lists, and Polars'
-    #   nulls become None, which json writes as null.
+    #   nulls become None, which json writes as null. Numeric columns
+    #   come out as JSON numbers (0.62), not strings ("0.62").
+    types = attribute_types(cohort)
     return {
         "cohort": name,
         "synthetic": synthetic,
         "attributes": attributes,
+        "attribute_types": {attr: types[attr] for attr in attributes},
         "modules": modules,
         "samples": cohort.to_dict(as_series=False),
     }
