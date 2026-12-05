@@ -30,6 +30,7 @@ import {
 } from "../../shared/cohort.js";
 import { resolveCohortText } from "../../shared/selections.js";
 import { renderCohortBanner } from "../../shared/cohort-banner.js";
+import { renderFilterStrip } from "../../shared/filter-strip.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -42,6 +43,7 @@ const DEFAULT_GENES = 20;
 const el = {
   nav: document.querySelector("#app-nav"),
   banner: document.querySelector("#cohort-banner"),
+  strip: document.querySelector("#filter-strip"),
   source: document.querySelector("#source"),
   file: document.querySelector("#vcf-file"),
   genes: document.querySelector("#genes"),
@@ -112,18 +114,38 @@ async function loadFromFile(file) {
 //  Samples the sample sheet doesn't know (your own VCF, say) can't be
 //  filtered, so with an unknown VCF and a cohort we keep the ones we
 //  CAN match and say how many we dropped.
+//
+//  Returns
+//    samples   the x-axis: VCF samples that pass the filter
+//    view      everything the banner and the filter strip need:
+//              cohort, filter, rules, tidyText, and `within`, the
+//              cohort.json rows that are in this VCF (the strip's
+//              chips count only those)
+//              null if cohort.json can't be loaded
 // ─────────────────────────────────────────────────────────────────
 async function cohortSamples(vcfSamples, cohortText) {
-  if (!cohortText) return { samples: vcfSamples, view: null };
+  let cohort;
+  try {
+    cohort = await loadCohort();
+  } catch (error) {
+    console.warn("Mutations: no cohort.json, so no cohort filter.", error);
+    return { samples: vcfSamples, view: null };
+  }
 
-  const cohort = await loadCohort();
   const { filter, rules, tidyText } = await resolveCohortText(cohort, cohortText);
-  if (!isFiltered(filter)) return { samples: vcfSamples, view: null };
+  const inVcf = new Set(vcfSamples);
+  const within = cohort.samples.sample_id.flatMap((id, i) => (inVcf.has(id) ? [i] : []));
+  const view = {
+    cohort, filter, rules, tidyText, within,
+    filtered: isFiltered(filter),
+    nTotal: cohort.samples.sample_id.length,
+  };
+  if (!view.filtered) return { samples: vcfSamples, view: { ...view, nSamples: view.nTotal } };
 
   const keep = new Set(rowsMatching(cohort, filter).map((i) => cohort.samples.sample_id[i]));
   return {
     samples: vcfSamples.filter((s) => keep.has(s)),
-    view: { cohort, filter, rules, tidyText, nSamples: keep.size, nTotal: cohort.samples.sample_id.length },
+    view: { ...view, nSamples: keep.size },
   };
 }
 
@@ -142,6 +164,7 @@ async function render() {
   const { samples, view } = await cohortSamples(loaded.vcf.samples, cohortTextFromHash(location.hash));
   nav.setCohort(view?.tidyText ?? "");
   renderBanner(view, samples.length);
+  renderStrip(view);
 
   // ── b. the numbers, then the picture ───────────────────────────
   const op = buildOncoprint(samples, loaded.vcf.mutations, nGenes);
@@ -153,16 +176,42 @@ async function render() {
   plot.draw(op);
 }
 
+// ── A cohort change from this page: keep the rules, swap the fields ─
+function changeCohort(view, nextFilter, ruleTexts = splitCohortText(view.tidyText).ruleTexts) {
+  setHash({ cohort: joinCohortText(filterToText(nextFilter, view.cohort), ruleTexts) });
+}
+
+// ── The "Home" link, carrying the current cohort ─────────────────
+function homeHref(view) {
+  const home = new URL("index.html", APP_ROOT);
+  home.hash = hashWithCohortText("", view?.tidyText ?? "");
+  return home;
+}
+
+// ── The pinned filters, right above the plot ────────────────────
+//    Changing one rewrites the URL, and the hashchange redraws THIS
+//    page in place: no page load, so the plot can move to the new
+//    cohort instead of reappearing.
+function renderStrip(view) {
+  if (!view) {
+    el.strip.hidden = true;
+    return;
+  }
+  renderFilterStrip(el.strip, {
+    cohort: view.cohort,
+    filter: view.filter,
+    within: view.within,
+    homeHref: homeHref(view),
+    onChange: (next) => changeCohort(view, next),
+  });
+}
+
 // ── The "Filtered view" banner (shared with every page) ─────────
 function renderBanner(view, nShown) {
-  if (!view) {
+  if (!view?.filtered) {
     renderCohortBanner(el.banner, { filter: {} });     // no filter: hidden
     return;
   }
-  const home = new URL("index.html", APP_ROOT);
-  home.hash = hashWithCohortText("", view.tidyText);
-  const currentRules = splitCohortText(view.tidyText).ruleTexts;
-
   renderCohortBanner(el.banner, {
     cohort: view.cohort,
     filter: view.filter,
@@ -170,9 +219,8 @@ function renderBanner(view, nShown) {
     nSamples: view.nSamples,
     nTotal: view.nTotal,
     note: `Mutations: ${nShown} of ${loaded.vcf.samples.length} samples in ${loaded.name}.`,
-    changeHref: home,
-    onChange: (next, ruleTexts = currentRules) =>
-      setHash({ cohort: joinCohortText(filterToText(next, view.cohort), ruleTexts) }),
+    changeHref: homeHref(view),
+    onChange: (next, ruleTexts) => changeCohort(view, next, ruleTexts),
   });
 }
 

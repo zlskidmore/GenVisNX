@@ -41,9 +41,11 @@ import { createChromTrack } from "./chrom-track.js";
 import { loadCohortView } from "./cohort-view.js";
 import { startNav } from "../../shared/nav.js";
 import {
-  APP_ROOT, filterToText, hashWithCohortText, joinCohortText, makeRuleText, splitCohortText,
+  APP_ROOT, coverageColumn, filterToText, hashWithCohortText, joinCohortText, loadCohort,
+  makeRuleText, splitCohortText,
 } from "../../shared/cohort.js";
 import { renderCohortBanner } from "../../shared/cohort-banner.js";
+import { renderFilterStrip } from "../../shared/filter-strip.js";
 import { cnRuleArgs, useManifest } from "./selection.js";
 
 
@@ -53,6 +55,7 @@ import { cnRuleArgs, useManifest } from "./selection.js";
 const el = {
   nav: document.querySelector("#app-nav"),
   cohortBanner: document.querySelector("#cohort-banner"),
+  filterStrip: document.querySelector("#filter-strip"),
   cohort: document.querySelector("#cohort-name"),
   badge: document.querySelector("#synthetic-badge"),
   callerField: document.querySelector("#caller-field"),
@@ -539,6 +542,31 @@ async function main() {
       changeHref: home,
       onChange: (next, ruleTexts = currentRules) => store.set({
         cohort: joinCohortText(filterToText(next, view.cohort), ruleTexts),
+        sample: null,
+      }),
+    });
+
+    renderStrip(state, view, home, currentRules).catch((error) =>
+      console.warn("CN page: couldn't draw the filter strip.", error));
+  }
+
+  // ── The pinned filters (shared/filter-strip.js) ────────────────
+  //    The chips count the samples THIS caller profiled, so "Subtype A
+  //    185" is what the plot would use. With no cohort in the URL the
+  //    view has no cohort.json, so load it here (it's already cached
+  //    by the sidebar).
+  async function renderStrip(state, view, home, currentRules) {
+    const cohort = view.cohort ?? await loadCohort();
+    const status = cohort.samples[coverageColumn("cn", state.caller)] ?? [];
+    const within = status.flatMap((s, i) => (s === "profiled" ? [i] : []));
+
+    renderFilterStrip(el.filterStrip, {
+      cohort,
+      filter: view.filtered ? view.filter : {},
+      within,
+      homeHref: home,
+      onChange: (next) => store.set({
+        cohort: joinCohortText(filterToText(next, cohort), currentRules),
         sample: null,
       }),
     });

@@ -8,6 +8,9 @@
    4. The sidebar itself
    5. The "Filtered view" banner (shared/cohort-banner.js)
    6. Narrow screens
+   7. A numeric filter: histogram + two-handle slider (shared/range-filter.js)
+   8. The filter strip on module pages (shared/filter-strip.js)
+   9. The pin icon (shared/pins.js)
 
    Each page keeps its OWN styles for its own content (in its
    index.html). Only what must look the same everywhere lives here.
@@ -193,3 +196,110 @@ body.app {
   .app-nav-link { border-left: none; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
   .app-nav-link[aria-current="page"] { border-bottom-color: var(--ink); }
 }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   7. A numeric filter: histogram over a two-handle slider
+      (shared/range-filter.js: the home page's cards and the strip)
+   ═════════════════════════════════════════════════════════════════ */
+/* ── a numeric card: histogram over a two-handle slider ─────────
+   Both span the same width, so a bar sits right above the values
+   it counts. Same two layers as the bars: faint = whole study,
+   solid = in the cohort. Bins outside the range being dragged fade. */
+.hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
+.facet-hist { display: block; width: 100%; height: 48px; }
+.hist-whole { fill: var(--rule); }
+.hist-fill { fill: var(--ink-3); }
+.facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
+
+/* The slider: two <input type="range"> stacked on one track.
+   Their own tracks are invisible and ignore the mouse; only the
+   round handles catch it. The inputs reach 7px (half a handle)
+   past each side, so a handle's CENTRE runs exactly under the
+   histogram's width. */
+.range { position: relative; height: 20px; margin: 2px -7px 0; }
+.range-track {
+  position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
+  border-radius: 2px; background: var(--rule);
+}
+.range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
+.range-input {
+  position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
+  background: none; pointer-events: none;
+  -webkit-appearance: none; appearance: none;
+}
+.range-input::-webkit-slider-runnable-track { background: none; border: none; }
+.range-input::-moz-range-track { background: none; border: none; }
+.range-input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input::-moz-range-thumb {
+  pointer-events: auto; cursor: grab;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input:focus-visible { outline: none; }
+.range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   8. The filter strip (shared/filter-strip.js)
+      One row per pinned field:  📌 name  [chip] [chip] [chip]  clear
+      A chip is "on" with a firm ink border and bold text, so the
+      state never relies on colour alone (aria-pressed says it too).
+   ═════════════════════════════════════════════════════════════════ */
+.filter-strip {
+  display: grid; gap: 6px;
+  margin: 0 0 14px; padding: 8px 10px;
+  border: 1px solid var(--rule); border-radius: 8px;
+  font-size: 13px;
+}
+.strip-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.strip-name { min-width: 110px; color: var(--ink-2); font-weight: 600; }
+.strip-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.strip-chip {
+  display: inline-flex; gap: 6px; align-items: baseline;
+  padding: 2px 9px; margin: 0;
+  font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.strip-chip:hover { border-color: var(--ink-3); }
+.strip-chip[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; background: var(--surface-2); }
+.strip-chip.empty { opacity: 0.5; }
+.strip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: 400; }
+.strip-caret { color: var(--ink-3); }
+
+.strip-clear {
+  border: none; background: none; padding: 0 2px;
+  font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer;
+}
+.strip-pin {
+  display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
+  color: var(--ink); cursor: pointer;
+}
+.strip-pin:hover { background: var(--surface-2); }
+
+/* a range's slider pops out under its button, over the page */
+.strip-range { position: relative; }
+.strip-pop {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0;
+  width: 320px; padding: 10px 14px 10px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+}
+.strip-tip { margin: 0; color: var(--ink-3); }
+.strip-tip a { color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   9. The pin icon: outlined when off, filled when pinned
+   ═════════════════════════════════════════════════════════════════ */
+.pin-icon path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+[aria-pressed="true"] > .pin-icon path { fill: currentColor; }

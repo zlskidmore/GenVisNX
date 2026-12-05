@@ -142,6 +142,14 @@
       color: var(--ink); background: var(--surface);
       border: 1px solid var(--rule); border-radius: 6px;
     }
+    /* the pin: puts this filter in the strip on every module page */
+    .facet-tools { display: flex; gap: 8px; align-items: center; }
+    .facet-pin {
+      display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
+      color: var(--ink-3); cursor: pointer;
+    }
+    .facet-pin:hover { color: var(--ink); background: var(--surface-2); }
+    .facet-pin[aria-pressed="true"] { color: var(--ink); }
     .facet-clear { border: none; background: none; padding: 0 2px; font-size: 12px; color: var(--ink-2); text-decoration: underline; }
 
     /* ── one value row (a <button>) ─────────────────────────────── */
@@ -169,49 +177,8 @@
     .facet-count { font-variant-numeric: tabular-nums; text-align: right; }
     .facet-of { color: var(--ink-3); }
 
-    /* ── a numeric card: histogram over a two-handle slider ─────────
-       Both span the same width, so a bar sits right above the values
-       it counts. Same two layers as the bars: faint = whole study,
-       solid = in the cohort. Bins outside the range being dragged fade. */
-    .hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
-    .facet-hist { display: block; width: 100%; height: 48px; }
-    .hist-whole { fill: var(--rule); }
-    .hist-fill { fill: var(--ink-3); }
-    .facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
-
-    /* The slider: two <input type="range"> stacked on one track.
-       Their own tracks are invisible and ignore the mouse; only the
-       round handles catch it. The inputs reach 7px (half a handle)
-       past each side, so a handle's CENTRE runs exactly under the
-       histogram's width. */
-    .range { position: relative; height: 20px; margin: 2px -7px 0; }
-    .range-track {
-      position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
-      border-radius: 2px; background: var(--rule);
-    }
-    .range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
-    .range-input {
-      position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
-      background: none; pointer-events: none;
-      -webkit-appearance: none; appearance: none;
-    }
-    .range-input::-webkit-slider-runnable-track { background: none; border: none; }
-    .range-input::-moz-range-track { background: none; border: none; }
-    .range-input::-webkit-slider-thumb {
-      -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
-      width: 14px; height: 14px; border-radius: 50%;
-      background: var(--surface); border: 2px solid var(--ink);
-    }
-    .range-input::-moz-range-thumb {
-      pointer-events: auto; cursor: grab;
-      width: 10px; height: 10px; border-radius: 50%;
-      background: var(--surface); border: 2px solid var(--ink);
-    }
-    .range-input:focus-visible { outline: none; }
-    .range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
-    .range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
-    .range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+    /* ── a numeric card: its histogram + slider styles are shared
+       with the module pages' filter strip: shared/app.css §7 ───── */
 
     /* ═════════════════════════════════════════════════════════════
        6. The sample table (home/sample-table.js)

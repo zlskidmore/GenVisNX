@@ -329,6 +329,11 @@ export function facetCounts(cohort, filter, key) {
 //    histogram       counts per bin, like hist(x, plot = FALSE)$counts
 // ─────────────────────────────────────────────────────────────────
 
+// How many samples have NO value in one column (null), e.g. 19 for purity
+export function countMissingValues(cohort, key) {
+  return cohort.samples[key].filter((v) => v === null).length;
+}
+
 // The numbers in one column for some rows, missing values left out
 export function numericValues(cohort, key, rows = allRows(cohort)) {
   return rows.map((i) => cohort.samples[key][i]).filter((v) => v !== null);
