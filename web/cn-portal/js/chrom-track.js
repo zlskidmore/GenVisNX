@@ -6,9 +6,9 @@
 //  has two rows:
 //
 //    chr7  (▓░▓▓░[▓▓░▓]▓░░▓▓░▓)    OVERVIEW: the whole chromosome, always.
-//                ↑ the window you're looking at. Drag the box to move
-//                  it, drag its edges to resize it, or drag a new box;
-//                  the plot zooms when you let go.
+//                ↑ the window you're looking at. SLIDE the box and the
+//                  plot scrolls with your hand. Drag its edges, or draw
+//                  a new box, and the plot zooms when you let go.
 //
 //    (▓▓▓░░░▓▓▓▓▓░░░░▓▓▓▓▓)        DETAIL: the same window as the plot.
 //     q31.1   q31.2   q31.3        Drag across it to zoom into that range.
@@ -71,7 +71,7 @@ const PRIORITY = { protein_coding: 2, lncRNA: 1 };
 const isUnnamed = (name) => /^ENSG\d/.test(name);
 
 
-export function createChromTrack(container, tooltip, { onWindow } = {}) {
+export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
 
   // ── 1. Layers ────────────────────────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "track");
@@ -134,20 +134,41 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
 
   // ── 2b. Overview: the box IS the current window ─────────────────
   //   We keep it in sync with the plot (drawWindow → placeOverviewBox).
-  //   Like the detail row, nothing happens WHILE you drag: only the box
-  //   moves. When you let go, the plot animates to the box's exact bounds.
+  //
+  //   d3.brushX tells us HOW you're dragging, in event.mode:
+  //     "drag"     sliding the whole box   → SCROLL: the plot follows
+  //                                          live (onPan "move", then "end")
+  //     "handle"   an edge, or a new box   → ZOOM: nothing until you let
+  //                                          go, then animate (onWindow)
   const overviewBrush = d3.brushX()
     .on("start", (event) => { if (event.sourceEvent) ovDragging = true; })
+    .on("brush", onOverviewBrush)
     .on("end", onOverviewEnd);
 
   function overviewScale() {
     return d3.scaleLinear([0, data.chromInfo.length], [size.left, size.right]);
   }
 
+  // Sliding: scroll the plot with every movement
+  function onOverviewBrush(event) {
+    if (!event.sourceEvent || !event.selection || event.mode !== "drag") return;
+    onPan(boxWindow(event.selection), "move");
+  }
+
+  // The box's pixels → a chromosome window (same width while sliding)
+  function boxWindow(selection) {
+    return clampWindow(selection.map(overviewScale().invert), data.chromInfo.length);
+  }
+
   function onOverviewEnd(event) {
     if (!event.sourceEvent) return;
     ovDragging = false;
     const ox = overviewScale();
+
+    if (event.selection && event.mode === "drag") {
+      onPan(boxWindow(event.selection), "end");      // a slide: already there, just finish
+      return;
+    }
 
     if (!event.selection) {
       // A click on the overview: centre the current window there
@@ -158,7 +179,7 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
       onWindow(clampWindow([centre - half, centre + half], data.chromInfo.length, d1 - d0), "push");
       return;
     }
-    onWindow(clampWindow(event.selection.map(ox.invert), data.chromInfo.length), "push");
+    onWindow(boxWindow(event.selection), "push");     // resized or new box: zoom
   }
 
   // Hover over the detail row (the brush's own rectangle gets the events)

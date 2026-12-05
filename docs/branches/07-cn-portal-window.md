@@ -24,8 +24,9 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
   each row shows where that sample's segments start and end.
 - **Drag across 140–141 Mb on the track.** The plot zooms, the rows rescale with it, and
   the list narrows to the samples with calls there.
-- **Drag the overview box** (or drag a new range on it). Nothing moves until you let
-  go; then the plot animates to the box's exact bounds and the list updates.
+- **Slide the overview box**: the plot scrolls with your hand, and the list updates
+  when you let go. **Drag its edges, or draw a new range**: nothing moves until you let
+  go, then the plot zooms to the exact bounds.
 - **Both / Losses / Gains** filters the list (it's in the URL as `show=loss`).
 - Clicking a row still opens that sample's log2 evidence; ↑/↓ still move through the
   list, and Esc closes it.
@@ -64,9 +65,12 @@ list.
 numbers must be *equal*. The demo-wide test now checks that for both functions, at both
 ends of every recurrence step (over 10,000 checks per caller).
 
-**Zoom on release.** Both rows of the track use `d3.brushX` and act only on its
-`"end"` event, when you let go. While you drag, only the grey box moves, so the zoom
-lands on exactly the bounds you drew.
+**Zoom on release, scroll live.** Both rows of the track use `d3.brushX`. A zoom (a new
+range, or an edge dragged) acts only on the brush's `"end"` event, so it lands on
+exactly the bounds you drew. Sliding the overview box is a scroll: `event.mode` is
+`"drag"`, and the `"brush"` event fires on every movement, so the plot follows live
+(`"replace"`: no animation, no Back step per pixel). The samples list waits for the
+slide to end, so rows don't reshuffle under your hand.
 
 ---
 
@@ -74,7 +78,7 @@ lands on exactly the bounds you drew.
 
 1. A loss call is `[100, 200)`. Is it listed for the window `[200, 300)`? For `[199, 300)`?
 2. Why can "with a loss" be larger than "at most N at one position", but never smaller?
-3. Why does the track use the brush's `"end"` event and not its `"brush"` event?
+3. Why does a zoom wait for the brush's `"end"` event, while a slide uses `"brush"`?
 
 ---
 

@@ -104,10 +104,20 @@ async function main() {
   });
   const log2Panel = createLog2Panel(el.evidence, el.evidenceTooltip);
 
-  // The chromosome track is where zooming happens: drag a range on either
-  // row and, when you let go, the plot animates there (a Back step each)
+  // The chromosome track is where zooming and scrolling happen:
+  //   onWindow  a ZOOM: you let go of a new or resized range. The plot
+  //             animates there, and it's a Back step ("push").
+  //   onPan     a SCROLL: you're sliding the overview box. Every movement
+  //             updates the window at once ("replace": no animation, no
+  //             Back step per pixel). The samples list waits for "end",
+  //             so its rows don't reshuffle while you slide.
+  let panning = false;
   const track = createChromTrack(el.track, el.trackTooltip, {
     onWindow: (domain, how) => store.set({ domain }, how),
+    onPan: (domain, phase) => {
+      panning = phase === "move";
+      store.set({ domain }, "replace");
+    },
   });
 
   const plot = createRecurrencePlot(el.chart, el.readout, {
@@ -161,7 +171,7 @@ async function main() {
 
   // ── 2f. Store → URL ────────────────────────────────────────────
   //   "push"    adds a Back-button step (opening a chromosome, caller)
-  //   "replace" just updates the address (↑/↓ through samples)
+  //   "replace" just updates the address (sliding the overview box, ↑/↓)
   store.subscribe((state, _previous, how) => {
     const url = location.pathname + location.search + stateToHash(state);
     if (how === "push") history.pushState(null, "", url);
@@ -179,7 +189,8 @@ async function main() {
   //
   //   Should the change ANIMATE?
   //     yes  opening a chromosome, a brushed range, Back/Forward, Reset zoom, new caller
-  //     no   window resizes, and the very first draw
+  //     no   sliding the overview box ("replace": it follows your hand),
+  //          window resizes, and the very first draw
   let frame = null;
   let animateNext = false;
   const scheduleRender = (_state, _previous, how) => {
@@ -263,9 +274,10 @@ async function main() {
   // ─────────────────────────────────────────────────────────────
   //  2h. The samples with calls in the visible window
   //
-  //   The list is recomputed when the WINDOW changes (you let go of a
-  //   drag on the track, Reset zoom, Back). That happens at the START of
-  //   the plot's animation, so the rows slide while the plot zooms.
+  //   The list is recomputed when the WINDOW changes: for a zoom, at the
+  //   START of the plot's animation, so the rows slide while the plot
+  //   zooms; for a scroll (sliding the overview box), once you let go.
+  //   While you slide, the existing rows' bars still move with the plot.
   //
   //   A sanity check, as before, but for a window: the plot's highest
   //   step in the window counts samples covering ONE position, so it can
@@ -275,6 +287,7 @@ async function main() {
   let shownMembers = [];          // the list on screen (for ↑ / ↓)
 
   async function renderSamples(state, caller, data) {
+    if (panning) return;                                        // update when the slide ends
     if (!state.chrom) {
       shownSamplesKey = null;
       shownMembers = [];
