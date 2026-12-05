@@ -29,6 +29,11 @@
 //    • zoom: done on the chromosome track (chrom-track.js); this panel
 //      just follows.
 //
+//  HOVER A ROW
+//    → that sample's calls are listed in a fixed table to the RIGHT of
+//    the panel (the readout), like the cohort plot's. Nothing pops up
+//    over the rows.
+//
 //  CLICK A ROW
 //    → that sample's log2 evidence opens below (log2-panel.js). The
 //    chosen row gets a highlight band that slides with it.
@@ -54,9 +59,11 @@ const LABEL_MIN_ROW = 11;    // only label rows tall enough to read
 const DURATION = 500;
 
 const mb = (bp) => d3.format(",.2f")(bp / 1e6);
+// A length in the unit that reads best: 850 kb, 20.2 Mb
+const length = (bp) => (bp >= 1e6 ? `${d3.format(",.1f")(bp / 1e6)} Mb` : `${d3.format(",")(Math.round(bp / 1e3))} kb`);
 
 
-export function createSamplesPanel(container, tooltip, { onPick } = {}) {
+export function createSamplesPanel(container, readout, { onPick } = {}) {
 
   // ── 1. SVG layers (created once) ─────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "samples");
@@ -82,6 +89,7 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
   function setData(next) {
     data = next;
     container.hidden = !data || data.members.length === 0;
+    readout.hidden = container.hidden;              // no rows → no readout either
     if (container.hidden) return hideHover();
 
     // ── 2a. Size: rows shrink to fit, so every sample is on screen ─
@@ -206,7 +214,7 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
   //  4. Hover: which row, and what did that sample call?
   // ═══════════════════════════════════════════════════════════════
   function onPointerMove(event) {
-    const [px, py] = d3.pointer(event, svg.node());
+    const [, py] = d3.pointer(event, svg.node());
     const index = Math.floor((py - MARGIN.top) / layout.rowH);
     const member = data.members[index];
     if (!member) return hideHover();
@@ -217,31 +225,44 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
       .attr("x", 0).attr("width", layout.width)
       .attr("y", MARGIN.top + index * layout.rowH).attr("height", layout.rowH);
 
-    // List this sample's calls on the chromosome
+    // ── The readout: this sample's calls on the chromosome ───────
+    //
+    //      S075  ·  calls on chr7
+    //               where (Mb)        length
+    //      ■ loss   120.56–140.78     20.2 Mb   in view
+    //      □ loss    10.10–10.40      300 kb    lowQual: not counted
+    //
     const { calls, chromInfo } = data;
-    const lines = member.calls.map((i) => {
+    const rows = member.calls.map((i) => {
       const filtered = !(calls.filter[i] === null || calls.filter[i] === "PASS");
       const note = filtered
-        ? `${calls.filter[i]}: filtered, not counted`
+        ? `${calls.filter[i]}: not counted`
         : member.inWindow.includes(i) ? "in view" : "";
-      return `<div class="row${filtered ? " muted" : ""}">
-        <span class="swatch ${calls.direction[i]}${filtered ? " hollow" : ""}"></span>
-        ${calls.direction[i]} ${chromInfo.chrom}:${mb(calls.start[i])}–${mb(calls.end[i])} Mb
-        <span class="muted">${note ? "· " + note : ""}</span></div>`;
+      return `<tr class="${filtered ? "muted" : ""}">
+        <th scope="row"><span class="swatch ${calls.direction[i]}${filtered ? " hollow" : ""}"></span>${calls.direction[i]}</th>
+        <td class="where">${mb(calls.start[i])}–${mb(calls.end[i])}</td>
+        <td class="num">${length(calls.end[i] - calls.start[i])}</td>
+        <td class="note">${note}</td></tr>`;
     });
 
-    tooltip.innerHTML = `
-      <div class="title">${member.sample_id}</div>
-      <div class="muted">calls on ${chromInfo.chrom}</div>
-      ${lines.join("")}
-      <div class="hint">Click to see this sample's log2 evidence.</div>`;
-    tooltip.hidden = false;
-
-    const tipWidth = tooltip.offsetWidth;
-    const flip = px + 16 + tipWidth > layout.width;
-    tooltip.style.left = `${flip ? px - 16 - tipWidth : px + 16}px`;
-    tooltip.style.top = `${Math.max(0, py - 10)}px`;
+    readout.innerHTML = `
+      <div class="readout-title">${member.sample_id} <span class="muted">· calls on ${chromInfo.chrom}</span></div>
+      <table>
+        <thead><tr><th></th><th>where (Mb)</th><th class="num">length</th><th></th></tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>
+      <p class="readout-note">Click the row to see this sample's log2 evidence.</p>`;
+    readout.classList.add("active");
   }
+
+  // When the pointer isn't over a row: say what the readout is for
+  function showIdleReadout() {
+    readout.classList.remove("active");
+    readout.innerHTML = `
+      <div class="readout-title muted">Hover a sample</div>
+      <p class="readout-note">Its calls on this chromosome appear here.</p>`;
+  }
+  showIdleReadout();
 
   // Clicking a row asks main.js to open that sample (it doesn't open it
   // itself: the choice goes through the store, so it's in the URL)
@@ -253,7 +274,7 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
 
   function hideHover() {
     hoverRow.style("display", "none");
-    tooltip.hidden = true;
+    showIdleReadout();
   }
 
   return { setData, setChosen, drawWindow, overlay };

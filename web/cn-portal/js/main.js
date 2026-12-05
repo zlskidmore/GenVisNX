@@ -56,7 +56,7 @@ const el = {
   error: document.querySelector("#error"),
   samplesHeader: document.querySelector("#samples-header"),
   samples: document.querySelector("#samples"),
-  samplesTooltip: document.querySelector("#samples-tooltip"),
+  samplesReadout: document.querySelector("#samples-readout"),
   evidenceHeader: document.querySelector("#evidence-header"),
   evidence: document.querySelector("#evidence"),
   evidenceTooltip: document.querySelector("#evidence-tooltip"),
@@ -99,7 +99,7 @@ async function main() {
   const store = createStore(hashToState(location.hash, manifest));
 
   // ── 2d. The panels. They ask for changes; they never make them. ─
-  const samplesPanel = createSamplesPanel(el.samples, el.samplesTooltip, {
+  const samplesPanel = createSamplesPanel(el.samples, el.samplesReadout, {
     onPick: (sample) => store.set({ sample }),
   });
   const log2Panel = createLog2Panel(el.evidence, el.evidenceTooltip);

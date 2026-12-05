@@ -28,6 +28,10 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
   when you let go. **Drag its edges, or draw a new range**: nothing moves until you let
   go, then the plot zooms to the exact bounds.
 - **Both / Losses / Gains** filters the list (it's in the URL as `show=loss`).
+- **Hover a row**: that sample's calls on the chromosome (where, length, in view or
+  filtered) appear in a fixed table to the right of the panel, like the cohort plot's.
+  Each section of the page is its own two-column grid with the same columns, so all
+  panels stay the same width.
 - Clicking a row still opens that sample's log2 evidence; ↑/↓ still move through the
   list, and Esc closes it.
 
