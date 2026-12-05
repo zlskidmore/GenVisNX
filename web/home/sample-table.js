@@ -10,6 +10,8 @@
 //  • Columns: the two IDs, every attribute, then one column per caller
 //    of every module (grouped under the module's name).
 //  • Rows: only the samples that pass the filter, in sample-sheet order.
+//  • Numeric attributes (purity) are right-aligned, as numbers in a
+//    table usually are, so their decimal points line up.
 //  • Status cells: ✓ profiled · "failed" · – not run. The words are in
 //    the cells (and in a title on hover), so nothing relies on colour.
 //
@@ -18,7 +20,7 @@
 //  with no extra work.
 // ═════════════════════════════════════════════════════════════════
 
-import { coverageColumn } from "../shared/cohort.js";
+import { attributeType, coverageColumn } from "../shared/cohort.js";
 
 
 // Make an element with a class and (optionally) text
@@ -101,7 +103,10 @@ function body(cohort, rows) {
     tr.append(sample);
 
     for (const attr of cohort.attributes) {
-      tr.append(make("td", s[attr][i] === null ? "missing" : null, s[attr][i] ?? "–"));
+      const classes = [];
+      if (attributeType(cohort, attr) === "numeric") classes.push("num");
+      if (s[attr][i] === null) classes.push("missing");
+      tr.append(make("td", classes.join(" ") || null, s[attr][i] ?? "–"));
     }
     for (const column of statusColumns) {
       const look = STATUS[column[i]] ?? STATUS.null;

@@ -102,7 +102,10 @@
 
     /* ═════════════════════════════════════════════════════════════
        5. The filter cards (home/filter-bar.js)
-          A grid of small cards, one per field. Each value is a row:
+          A grid of small cards, one per field. Closed, a card is a
+          name and a summary line or two. Open (it then spans the full
+          row, so long lists and sliders have room), a category card
+          lists its values, each a row:
               ✓ | name | bar | figures
           The bar has two layers on one scale: a faint track for the
           whole study, a solid bar for the samples you'd have. A picked
@@ -118,9 +121,34 @@
       grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
       gap: 12px;
     }
-    .facet { padding: 10px 12px 8px; border: 1px solid var(--rule); border-radius: 10px; }
-    .facet-header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+    .facet { padding: 8px 12px 10px; border: 1px solid var(--rule); border-radius: 10px; align-self: start; }
+    .facet.open { grid-column: 1 / -1; }
+    .facet.picked { border-color: var(--ink-3); }          /* something chosen in here */
+    .facet-header { display: flex; justify-content: space-between; align-items: baseline; }
     .facet-name { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+
+    /* the name is the open/close button: no box, just text and a caret */
+    .facet-toggle {
+      display: inline-flex; gap: 6px; align-items: baseline;
+      border: none; background: none; padding: 2px 0; margin: 0;
+      font: inherit; color: inherit; cursor: pointer;
+    }
+    .facet-toggle:hover span:last-child { text-decoration: underline; }
+    .facet-caret { width: 10px; color: var(--ink-3); }
+
+    .facet-summary, .facet-picked { margin: 2px 0 0 16px; font-size: 12px; color: var(--ink-3); }
+    .facet-picked { color: var(--ink); font-weight: 600; }
+    .facet-note { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+    .facet-body { margin-top: 8px; }
+
+    /* a long value list scrolls inside the card */
+    .facet-list { max-height: 300px; overflow-y: auto; }
+    .facet-search {
+      width: 100%; max-width: 320px; margin: 0 0 6px;
+      padding: 4px 8px; font: inherit; font-size: 13px;
+      color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px;
+    }
     .facet-clear { border: none; background: none; padding: 0 2px; font-size: 12px; color: var(--ink-2); text-decoration: underline; }
 
     /* ── one value row (a <button>) ─────────────────────────────── */
@@ -148,6 +176,50 @@
     .facet-count { font-variant-numeric: tabular-nums; text-align: right; }
     .facet-of { color: var(--ink-3); }
 
+    /* ── a numeric card: histogram over a two-handle slider ─────────
+       Both span the same width, so a bar sits right above the values
+       it counts. Same two layers as the bars: faint = whole study,
+       solid = in the cohort. Bins outside the range being dragged fade. */
+    .hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
+    .facet-hist { display: block; width: 100%; height: 48px; }
+    .hist-whole { fill: var(--rule); }
+    .hist-fill { fill: var(--ink-3); }
+    .facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
+
+    /* The slider: two <input type="range"> stacked on one track.
+       Their own tracks are invisible and ignore the mouse; only the
+       round handles catch it. The inputs reach 7px (half a handle)
+       past each side, so a handle's CENTRE runs exactly under the
+       histogram's width. */
+    .range { position: relative; height: 20px; margin: 2px -7px 0; }
+    .range-track {
+      position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
+      border-radius: 2px; background: var(--rule);
+    }
+    .range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
+    .range-input {
+      position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
+      background: none; pointer-events: none;
+      -webkit-appearance: none; appearance: none;
+    }
+    .range-input::-webkit-slider-runnable-track { background: none; border: none; }
+    .range-input::-moz-range-track { background: none; border: none; }
+    .range-input::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+      width: 14px; height: 14px; border-radius: 50%;
+      background: var(--surface); border: 2px solid var(--ink);
+    }
+    .range-input::-moz-range-thumb {
+      pointer-events: auto; cursor: grab;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--surface); border: 2px solid var(--ink);
+    }
+    .range-input:focus-visible { outline: none; }
+    .range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
+    .range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
+    .range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+
     /* ═════════════════════════════════════════════════════════════
        6. The sample table (home/sample-table.js)
           Scrolls inside its own box, header row stays visible.
@@ -168,6 +240,7 @@
     .samples-table tbody th { font-weight: 400; }             /* the sample ID names its row */
     .samples-table tbody tr:nth-child(even) { background: var(--surface-2); }
     .samples-table th.module-group { text-align: center; border-left: 1px solid var(--rule); }
+    .samples-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
     .samples-table .status { text-align: center; padding-right: 12px; padding-left: 12px; }
     .status-failed { color: var(--ink); font-style: italic; }
     .status-none, .missing { color: var(--ink-3); }
@@ -204,9 +277,10 @@
 
   <!-- ── Choose the cohort (home/filter-bar.js) ─────────────── -->
   <h2 class="section">Filter samples</h2>
-  <p class="section-hint">Click values to keep. Two values in one card: either one.
-    Values in different cards: both. The faint bar is the whole study; the solid bar
-    and its number are how many samples you'd have.
+  <p class="section-hint">Click a card's name to open it. Click values to keep, or drag
+    a number range. Two values in one card: either one. Values in different cards: both.
+    The faint bar is the whole study; the solid bar and its number are how many samples
+    you'd have.
     Modules you open from here count only these samples. The filter is kept in the
     address, so Back undoes a click and a link reopens this cohort.</p>
   <div id="filters"></div>

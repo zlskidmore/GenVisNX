@@ -261,9 +261,7 @@ test("demo: 'CNVkit profiled' gives the CN page's own N", () => {
 //  6. Numeric attributes (cohort/csv-numeric)
 // ═════════════════════════════════════════════════════════════════
 //
-//  The engine marks each attribute "numeric" or "category". Until the
-//  range slider exists (web/filter-cards), numeric ones are not filter
-//  fields: listing every distinct purity as a checkbox would be useless.
+//  The engine marks each attribute "numeric" or "category".
 import { attributeType } from "../cohort.js";
 
 const WITH_PURITY = {
@@ -279,11 +277,14 @@ test("attributeType: read from attribute_types, category when it's absent", () =
   assert.equal(attributeType(FILTERABLE, "tissue"), "category");   // older cohort.json
 });
 
-test("numeric attributes are not filter fields yet, and are ignored in the URL", () => {
-  const keys = filterFields(WITH_PURITY).map((f) => f.key);
-  assert.ok(!keys.includes("purity"));
-  assert.ok(keys.includes("tissue"));
-  assert.deepEqual(textToFilter("purity:0.46;tissue:primary", WITH_PURITY), { tissue: ["primary"] });
+test("filterFields says which fields are numeric", () => {
+  assert.deepEqual(filterFields(WITH_PURITY).map((f) => [f.key, f.type]), [
+    ["classification", "category"],
+    ["tissue", "category"],
+    ["purity", "numeric"],
+    ["cn:cnvkit", "category"],
+    ["cn:dragen", "category"],
+  ]);
 });
 
 test("demo: purity arrives as numbers, site as a many-valued category", () => {
@@ -294,4 +295,100 @@ test("demo: purity arrives as numbers, site as a many-valued category", () => {
   assert.ok(purity.length > 450 && purity.length < 500, "a few purities are missing");
   assert.ok(purity.every((p) => typeof p === "number" && p >= 0.35 && p <= 0.9));
   assert.equal(fieldValues(cohort, "site").length, 12);
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  7. Numeric ranges (web/filter-cards)
+// ═════════════════════════════════════════════════════════════════
+//
+//    sample  classification  purity
+//    S1      A               0.46
+//    S2      A               0.44
+//    S3      B               null      ← no purity
+//    S4      B               0.77
+//    S5      B               0.6
+import {
+  isRange, setRange, numericExtent, numericStep, numericValues, formatNumber, histogram,
+  rowsMatchingExcept,
+} from "../cohort.js";
+
+test("a range keeps values between its ends (both included), never missing", () => {
+  assert.deepEqual(rowsMatching(WITH_PURITY, { purity: { min: 0.44, max: 0.6 } }), [0, 1, 4]);
+  // AND with a category, like any other field
+  assert.deepEqual(rowsMatching(WITH_PURITY, { purity: { min: 0.44, max: 0.6 }, classification: ["B"] }), [4]);
+});
+
+test("extent, step and formatting come from the data", () => {
+  assert.deepEqual(numericExtent(WITH_PURITY, "purity"), { min: 0.44, max: 0.77 });
+  assert.equal(numericStep(WITH_PURITY, "purity"), 0.01);        // 0.46 has 2 decimals
+  assert.equal(formatNumber(0.6, 0.01), "0.60");
+  const stages = { samples: { sample_id: ["a", "b", "c"], stage: [1, 4, 2] } };
+  assert.equal(numericStep(stages, "stage"), 1);
+  assert.equal(formatNumber(2, 1), "2");
+  const empty = { samples: { sample_id: ["a"], x: [null] } };
+  assert.equal(numericExtent(empty, "x"), null);
+});
+
+test("setRange: a range covering everything clears the field", () => {
+  const narrowed = setRange({}, "purity", { min: 0.45, max: 0.77 }, WITH_PURITY);
+  assert.deepEqual(narrowed, { purity: { min: 0.45, max: 0.77 } });
+  assert.ok(isRange(narrowed.purity));
+  // dragged back to both ends: no filter (so S3, with no purity, comes back)
+  assert.deepEqual(setRange(narrowed, "purity", { min: 0.44, max: 0.77 }, WITH_PURITY), {});
+});
+
+test("ranges round-trip through the URL text as a..b", () => {
+  const filter = { classification: ["A"], purity: { min: 0.45, max: 0.7 } };
+  const text = filterToText(filter, WITH_PURITY);
+  assert.equal(text, "classification:A;purity:0.45..0.7");
+  assert.deepEqual(textToFilter(text, WITH_PURITY), filter);
+});
+
+test("odd range text is mended or dropped, never an error", () => {
+  const read = (text) => textToFilter(text, WITH_PURITY);
+  assert.deepEqual(read("purity:0.7..0.45"), { purity: { min: 0.45, max: 0.7 } });   // swapped
+  assert.deepEqual(read("purity:0..1"), {});            // covers everything: no filter
+  assert.deepEqual(read("purity:abc..0.5"), {});        // not a number
+  assert.deepEqual(read("purity:0.5"), {});             // not a range
+  assert.deepEqual(read("purity:0.5.."), {});           // one end missing
+  assert.deepEqual(read("tissue:0.1..0.5"), {});        // a category can't take a range
+});
+
+test("describeFilter writes a range with the data's precision", () => {
+  assert.equal(describeFilter({ purity: { min: 0.5, max: 0.7 } }, WITH_PURITY), "purity: 0.50–0.70");
+});
+
+test("rowsMatchingExcept: what a card chooses among", () => {
+  const filter = { classification: ["B"], purity: { min: 0.7, max: 0.77 } };
+  assert.deepEqual(rowsMatchingExcept(WITH_PURITY, filter, "purity"), [2, 3, 4]);   // all B
+  assert.deepEqual(numericValues(WITH_PURITY, "purity", [2, 3, 4]), [0.77, 0.6]);  // S3 has none
+});
+
+test("histogram: equal bins, last bin includes its right edge", () => {
+  const bins = histogram([0, 1, 2, 9, 10], { min: 0, max: 10 }, 0.1, 5);
+  assert.deepEqual(bins.map((b) => b.count), [2, 1, 0, 0, 2]);
+  assert.equal(bins[0].x0, 0);
+  assert.equal(bins[4].x1, 10);
+});
+
+test("histogram: whole numbers with a short span get one bin per number", () => {
+  const bins = histogram([1, 2, 2, 4], { min: 1, max: 4 }, 1);
+  assert.deepEqual(bins.map((b) => b.count), [1, 2, 0, 1]);
+  assert.deepEqual(bins.map((b) => [b.x0, b.x1]), [[0.5, 1.5], [1.5, 2.5], [2.5, 3.5], [3.5, 4.5]]);
+});
+
+test("histogram: every value lands in a bin, even a column of one value", () => {
+  assert.deepEqual(histogram([0.5, 0.5], { min: 0.5, max: 0.5 }, 0.1).map((b) => b.count), [2]);
+});
+
+test("demo: a purity range and a class narrow together", () => {
+  const cohort = read("../../data/demo/cohort.json");
+  const filter = textToFilter("classification:Subtype%20A;purity:0.6..0.9", cohort);
+  const rows = rowsMatching(cohort, filter);
+  assert.ok(rows.length > 0);
+  for (const i of rows) {
+    assert.equal(cohort.samples.classification[i], "Subtype A");
+    assert.ok(cohort.samples.purity[i] >= 0.6 && cohort.samples.purity[i] <= 0.9);
+  }
 });

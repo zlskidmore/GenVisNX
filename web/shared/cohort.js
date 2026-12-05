@@ -170,6 +170,16 @@ export function summarise(cohort, rows = allRows(cohort)) {
 //    • a field not in the filter keeps everything, missing values too
 //    • a field in the filter drops samples with NO value for it
 //
+//  A NUMERIC field (purity) keeps a RANGE instead of a list of values,
+//  both ends included:
+//
+//      { purity: { min: 0.4, max: 0.94 }, classification: ["Subtype A"] }
+//
+//  A range that covers every value in the study would keep everyone
+//  who HAS a value, which surprises people ("why did 19 samples go?").
+//  So a full-width range is never stored: dragging both handles back
+//  to the ends clears the field (setRange, §9).
+//
 //  {} (no fields) is the whole cohort.
 //
 //  TWO KINDS OF FIELD (filterFields, just below)
@@ -186,17 +196,14 @@ export function summarise(cohort, rows = allRows(cohort)) {
 
 // ── 7a. The fields you can filter on ─────────────────────────────
 //
-//   [ { key: "classification", label: "classification", group: null },
+//   [ { key: "classification", label: "classification", group: null, type: "category" },
+//     { key: "purity",         label: "purity",         group: null, type: "numeric" },
 //     …,
-//     { key: "cn:cnvkit", label: "CNVkit", group: "Copy number" }, … ]
+//     { key: "cn:cnvkit", label: "CNVkit", group: "Copy number", type: "category" }, … ]
 //
 //   `group` is null for sheet attributes, or the module's label.
-//
-//   NUMERIC attributes (purity) are left out FOR NOW: a list of every
-//   distinct purity value would be a useless filter. They get a range
-//   slider in a later branch (web/filter-cards); until then they show
-//   in the sample table but can't be filtered on, and a "purity:" in
-//   the URL is ignored like any unknown field.
+//   `type` says how the field is picked: "category" → a list of values
+//   to tick; "numeric" → a range. Data statuses are always categories.
 export const NOT_RUN = "not run";
 const STATUS_ORDER = ["profiled", "failed", NOT_RUN];
 
@@ -207,11 +214,11 @@ export function attributeType(cohort, attr) {
 }
 
 export function filterFields(cohort) {
-  const attributes = cohort.attributes
-    .filter((attr) => attributeType(cohort, attr) === "category")     // see above
-    .map((attr) => ({ key: attr, label: attr, group: null }));
+  const attributes = cohort.attributes.map((attr) => ({
+    key: attr, label: attr, group: null, type: attributeType(cohort, attr),
+  }));
   const statuses = cohort.modules.flatMap((m) => m.callers.map((c) => ({
-    key: coverageColumn(m.id, c.id), label: c.label, group: m.label,
+    key: coverageColumn(m.id, c.id), label: c.label, group: m.label, type: "category",
   })));
   return [...attributes, ...statuses];
 }
@@ -225,21 +232,40 @@ export function fieldValue(cohort, key, i) {
   return value === null && isStatusField(key) ? NOT_RUN : value;
 }
 
+// Is this field numeric? (statuses never are)
+export function isNumericField(cohort, key) {
+  return !isStatusField(key) && attributeType(cohort, key) === "numeric";
+}
+
 // The distinct values of one field, missing values left out.
-//   Attributes are sorted (numeric: true puts "stage 2" before "stage 10",
-//   like mixedsort()); statuses keep the order profiled, failed, not run.
+//   Text attributes are sorted (numeric: true puts "stage 2" before
+//   "stage 10", like mixedsort()); numbers are sorted as numbers;
+//   statuses keep the order profiled, failed, not run.
 export function fieldValues(cohort, key) {
   const present = new Set(allRows(cohort).map((i) => fieldValue(cohort, key, i)));
   present.delete(null);
   if (isStatusField(key)) return STATUS_ORDER.filter((v) => present.has(v));
+  if (isNumericField(cohort, key)) return [...present].sort((a, b) => a - b);
   return [...present].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+// Is this selection a range ({min, max}) rather than a list of values?
+export function isRange(keep) {
+  return keep !== null && typeof keep === "object" && !Array.isArray(keep);
+}
+
+// Does one field's selection keep this value? Missing never passes.
+function keepsValue(keep, value) {
+  if (value === null) return false;
+  if (isRange(keep)) return value >= keep.min && value <= keep.max;
+  return keep.includes(value);
 }
 
 // Does row i pass the filter? `skip` ignores one field (see facetCounts)
 function rowPasses(cohort, filter, i, skip = null) {
   for (const [key, keep] of Object.entries(filter)) {
     if (key === skip) continue;
-    if (!keep.includes(fieldValue(cohort, key, i))) return false;
+    if (!keepsValue(keep, fieldValue(cohort, key, i))) return false;
   }
   return true;
 }
@@ -247,6 +273,12 @@ function rowPasses(cohort, filter, i, skip = null) {
 // The row numbers that pass: dt[classification %in% c(...) & tissue %in% c(...)]
 export function rowsMatching(cohort, filter) {
   return allRows(cohort).filter((i) => rowPasses(cohort, filter, i));
+}
+
+// The rows that pass every part of the filter EXCEPT one field: what
+// that field's card has to choose from (same idea as facetCounts, §8)
+export function rowsMatchingExcept(cohort, filter, key) {
+  return allRows(cohort).filter((i) => rowPasses(cohort, filter, i, key));
 }
 
 // Is anything filtered at all?
@@ -280,6 +312,82 @@ export function facetCounts(cohort, filter, key) {
 
 
 // ─────────────────────────────────────────────────────────────────
+//  8b. Numeric fields: extent, step, histogram
+// ─────────────────────────────────────────────────────────────────
+//
+//  What a range slider needs to know about a column like purity:
+//
+//    numericExtent   smallest and largest value in the WHOLE study
+//                    (the slider's ends; never moves with the filter)
+//    numericStep     how finely values are recorded: 0.01 for 0.62,
+//                    1 for whole numbers. The slider moves in these
+//                    steps and numbers are shown to that many decimals.
+//    histogram       counts per bin, like hist(x, plot = FALSE)$counts
+// ─────────────────────────────────────────────────────────────────
+
+// The numbers in one column for some rows, missing values left out
+export function numericValues(cohort, key, rows = allRows(cohort)) {
+  return rows.map((i) => cohort.samples[key][i]).filter((v) => v !== null);
+}
+
+// { min, max } over the whole study, or null if the column is empty
+export function numericExtent(cohort, key) {
+  const values = numericValues(cohort, key);
+  if (!values.length) return null;
+  return { min: Math.min(...values), max: Math.max(...values) };
+}
+
+// How many decimals a number is written with: 0.62 → 2, 3 → 0
+function decimalsOf(x) {
+  const text = String(x);
+  if (text.includes("e")) return 6;                 // 1e-7: tiny; cap it
+  const dot = text.indexOf(".");
+  return dot === -1 ? 0 : Math.min(6, text.length - dot - 1);
+}
+
+// The step: 10^-(most decimals any value has). purity → 0.01, stage → 1
+export function numericStep(cohort, key) {
+  const decimals = Math.max(0, ...numericValues(cohort, key).map(decimalsOf));
+  return 10 ** -decimals;
+}
+
+// Show a number to the step's precision: 0.4 with step 0.01 → "0.40"
+export function formatNumber(x, step) {
+  return x.toFixed(decimalsOf(step));
+}
+
+// Does a range reach both ends of the study's values? (= keeps everyone)
+export function coversExtent(range, extent) {
+  return range.min <= extent.min && range.max >= extent.max;
+}
+
+// Count values into bins between the study's extent.
+//
+//   Whole numbers with a short span (stage 1–4) get one bin per number,
+//   so a bar never mixes 2s and 3s. Anything else gets `nBins` equal
+//   bins. The last bin includes its right edge, like hist()'s default.
+//
+//   Returns [{ x0, x1, count }, …], left to right.
+export function histogram(values, extent, step, nBins = 20) {
+  const span = extent.max - extent.min;
+  const oneBinPerNumber = step >= 1 && span + 1 <= nBins;
+
+  const count = oneBinPerNumber ? span + 1 : (span === 0 ? 1 : nBins);
+  const start = oneBinPerNumber ? extent.min - 0.5 : extent.min;
+  const width = oneBinPerNumber ? 1 : (span === 0 ? 1 : span / count);
+
+  const bins = Array.from({ length: count }, (_, b) => ({
+    x0: start + b * width, x1: start + (b + 1) * width, count: 0,
+  }));
+  for (const v of values) {
+    const b = Math.min(count - 1, Math.max(0, Math.floor((v - start) / width)));
+    bins[b].count += 1;
+  }
+  return bins;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
 //  9. Changing the filter
 // ─────────────────────────────────────────────────────────────────
 
@@ -294,6 +402,14 @@ export function toggleValue(filter, key, value) {
   if (next.length) copy[key] = next;
   else delete copy[key];
   return copy;
+}
+
+// Keep a numeric field between min and max (both included).
+//   A range covering the whole study clears the field instead (§7).
+export function setRange(filter, key, range, cohort) {
+  const extent = numericExtent(cohort, key);
+  if (!extent || coversExtent(range, extent)) return clearField(filter, key);
+  return { ...filter, [key]: { min: range.min, max: range.max } };
 }
 
 // Remove one field's selection entirely
@@ -313,7 +429,9 @@ export function clearField(filter, key) {
 //      classification:Subtype%20A,Subtype%20B;cn%3Acnvkit:profiled
 //
 //    ;  separates fields      :  a field from its values
-//    ,  separates values
+//    ,  separates values      .. the two ends of a range:
+//
+//      { purity: { min: 0.4, max: 0.94 } }   ⇄   purity:0.4..0.94
 //
 //  Each NAME and VALUE is encodeURIComponent'd, which turns any ; : , &
 //  inside it into %3B %3A %2C %26 (that's why "cn:cnvkit" is written
@@ -326,6 +444,10 @@ export function filterToText(filter, cohort) {
   const parts = [];
   for (const { key } of filterFields(cohort)) {
     const keep = filter[key];
+    if (isRange(keep)) {
+      parts.push(`${encodeURIComponent(key)}:${keep.min}..${keep.max}`);
+      continue;
+    }
     if (!keep?.length) continue;
     const values = fieldValues(cohort, key).filter((v) => keep.includes(v));
     parts.push(`${encodeURIComponent(key)}:${values.map(encodeURIComponent).join(",")}`);
@@ -346,11 +468,30 @@ export function textToFilter(text, cohort) {
     const key = safeDecode(rawKey);
     if (!keys.includes(key)) continue;
 
+    // ── a numeric field: "0.4..0.94" ───────────────────────────
+    if (isNumericField(cohort, key)) {
+      const range = textToRange(rawValues);
+      const extent = numericExtent(cohort, key);
+      if (range && extent && !coversExtent(range, extent)) filter[key] = range;
+      continue;
+    }
+
+    // ── a category: "Subtype%20A,Subtype%20B" ──────────────────
     const known = fieldValues(cohort, key);
     const values = rawValues.split(",").map(safeDecode).filter((v) => known.includes(v));
     if (values.length) filter[key] = values;
   }
   return filter;
+}
+
+// "0.4..0.94" → { min: 0.4, max: 0.94 }; anything else → null.
+//   Ends given the wrong way round are swapped, not refused.
+function textToRange(text) {
+  const ends = text.split("..");
+  if (ends.length !== 2 || ends.some((end) => end.trim() === "")) return null;
+  const [a, b] = ends.map(Number);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return { min: Math.min(a, b), max: Math.max(a, b) };
 }
 
 // decodeURIComponent throws on a broken "%" sequence; treat that as unknown
@@ -397,13 +538,17 @@ export function hashWithCohortText(hash, text) {
 //  12. Saying the filter in words
 // ─────────────────────────────────────────────────────────────────
 //
-//  { classification: [A, B], "cn:cnvkit": [profiled] }
-//    → "classification: Subtype A or Subtype B · CNVkit: profiled"
+//  { classification: [A, B], "cn:cnvkit": [profiled], purity: {0.4, 0.9} }
+//    → "classification: Subtype A or Subtype B · CNVkit: profiled · purity: 0.40–0.90"
 // ─────────────────────────────────────────────────────────────────
 export function describeFilter(filter, cohort) {
   return filterFields(cohort)
-    .filter(({ key }) => filter[key]?.length)
+    .filter(({ key }) => isRange(filter[key]) || filter[key]?.length)
     .map(({ key, label }) => {
+      if (isRange(filter[key])) {
+        const step = numericStep(cohort, key);
+        return `${label}: ${formatNumber(filter[key].min, step)}–${formatNumber(filter[key].max, step)}`;
+      }
       const values = fieldValues(cohort, key).filter((v) => filter[key].includes(v));
       return `${label}: ${values.join(" or ")}`;
     })
