@@ -83,12 +83,26 @@ test("URL hash round trip", () => {
     chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
   };
   const state = { caller: "dragen", chrom: "chr7", domain: [138500000, 142300000],
-                  show: "loss", sample: null };
+                  show: "loss", sample: null, cohort: "" };
   assert.deepEqual(hashToState(stateToHash(state), manifest), state);
 
   // Junk falls back to safe defaults
   assert.deepEqual(hashToState("#caller=nope&chr=chr99", manifest),
-                   { caller: "cnvkit", chrom: null, domain: null, show: "both", sample: null });
+                   { caller: "cnvkit", chrom: null, domain: null, show: "both", sample: null, cohort: "" });
+});
+
+test("URL hash: the home page's cohort= survives every CN state change", () => {
+  const manifest = {
+    callers: [{ id: "cnvkit" }],
+    chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
+  };
+  const cohort = "classification:Subtype%20B;tissue:primary";
+  const state = { caller: "cnvkit", chrom: "chr7", domain: [0, 159345973], show: "both", sample: null, cohort };
+  const hash = stateToHash(state);
+  assert.ok(hash.startsWith(`#cohort=${cohort}&caller=cnvkit`));
+  assert.deepEqual(hashToState(hash, manifest), state);
+  // a link from the home page has ONLY the cohort: the CN defaults fill in
+  assert.equal(hashToState(`#cohort=${cohort}`, manifest).cohort, cohort);
 });
 
 
@@ -241,7 +255,7 @@ test("URL hash: the sample round-trips, and odd values are ignored", () => {
   };
   const state = {
     caller: "cnvkit", chrom: "chr7", domain: [0, 159345973],
-    show: "both", sample: "S075",
+    show: "both", sample: "S075", cohort: "",
   };
   const hash = stateToHash(state);
   assert.match(hash, /&s=S075$/);

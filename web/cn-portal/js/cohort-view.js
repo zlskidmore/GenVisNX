@@ -1,0 +1,241 @@
+// ═════════════════════════════════════════════════════════════════
+//  cohort-view.js · The CN data for ONLY the samples in the cohort
+// ═════════════════════════════════════════════════════════════════
+//
+//  THE IDEA
+//    The home page chooses a cohort (#cohort=classification:Subtype%20B).
+//    This file turns the CN data into what it would be if those were
+//    the only samples ever profiled:
+//
+//      calls/<caller>/<chrom>.json ──► restrictCalls() ──► calls of cohort samples
+//                                                │
+//                                                ▼
+//                                      recurrenceFromCalls()
+//                                                │
+//      cohort.json ──► cohortCounts() ──► N      ▼
+//                     (profiled in cohort)   recurrence for the cohort
+//
+//    The rest of the page doesn't know the difference: it gets a
+//    recurrence, an N and calls, exactly like before. With no filter,
+//    the precomputed recurrence file is used as it always was.
+//
+//  ONE COUNTING RULE
+//    recurrenceFromCalls() decides what counts with isCounted() from
+//    data.js, the same function the samples panel uses, which mirrors
+//    the engine's is_counted_expr(). The tests check that, over every
+//    sample, it reproduces recurrence/<caller>.json EXACTLY, row for row.
+//
+//  The functions in §1–3 are PURE (no fetch, no page), so they run in
+//  Node:   node --test web/cn-portal/test/
+// ═════════════════════════════════════════════════════════════════
+
+import { isCounted, loadCalls, loadRecurrence } from "./data.js";
+import {
+  coverageColumn, filterToText, isFiltered, loadCohort, rowsMatching, textToFilter,
+} from "../../shared/cohort.js";
+
+
+// ─────────────────────────────────────────────────────────────────
+//  1. Keep only some samples' calls
+// ─────────────────────────────────────────────────────────────────
+//
+//  calls  columnar: { sample_id: [...], start: [...], end: [...], ... }
+//  keep   a Set of sample IDs
+//
+//  Returns a NEW object with the same columns, only the kept rows.
+//  Like dt[sample_id %in% keep] (every column, same order).
+// ─────────────────────────────────────────────────────────────────
+export function restrictCalls(calls, keep) {
+  const rows = [];
+  for (let i = 0; i < calls.sample_id.length; i++) {
+    if (keep.has(calls.sample_id[i])) rows.push(i);
+  }
+  const out = {};
+  for (const [column, values] of Object.entries(calls)) {
+    out[column] = rows.map((i) => values[i]);
+  }
+  return out;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  2. Recurrence from calls: union per sample, then sweep
+// ─────────────────────────────────────────────────────────────────
+//
+//  The same four steps as the engine and make_demo.py:
+//
+//   1. keep calls that count (isCounted: passed filter, gain or loss)
+//   2. per sample and direction, MERGE overlapping or touching calls,
+//      so one sample is one vote, however its caller split the event
+//
+//        sample S1, loss:   [10────40)
+//                                [29──35)          [60──70)
+//        merged:            [10────40)             [60──70)
+//
+//   3. each merged interval: +1 at its start, −1 at its end
+//   4. sort the positions; a running total gives the count over
+//      [pos, next pos). EVERY position is kept, even where the count
+//      doesn't change (one sample ends where another starts), so the
+//      set of samples inside any row never changes. Rows where gain
+//      and loss are both 0 are left out: the page treats gaps as 0.
+//
+//  Input:  { chr1: calls, chr2: calls, ... }  (one chromosome each)
+//  Output: { chromosomes: { chr1: { start, end, gain, loss }, ... } }
+//          A chromosome with no counted calls is left out.
+// ─────────────────────────────────────────────────────────────────
+
+// [[10, 40], [29, 35], [60, 70]] → [[10, 40], [60, 70]]
+export function unionIntervals(intervals) {
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [];
+  for (const [start, end] of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);   // overlaps or touches
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
+export function recurrenceFromCalls(callsByChrom) {
+  const chromosomes = {};
+
+  for (const [chrom, calls] of Object.entries(callsByChrom)) {
+    // ── 1 + 2. counted calls, grouped by sample and direction ────
+    const groups = new Map();                       // "S001|loss" → [[start, end], ...]
+    for (let i = 0; i < calls.start.length; i++) {
+      if (!isCounted(calls, i)) continue;
+      const key = `${calls.sample_id[i]}|${calls.direction[i]}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push([calls.start[i], calls.end[i]]);
+    }
+    if (groups.size === 0) continue;                // nothing counted here
+
+    // ── 3. +1 / −1 at each merged interval's ends ───────────────
+    const deltas = new Map();                       // position → { gain, loss }
+    const bump = (pos, direction, by) => {
+      if (!deltas.has(pos)) deltas.set(pos, { gain: 0, loss: 0 });
+      deltas.get(pos)[direction] += by;             // a net 0 still keeps the position
+    };
+    for (const [key, intervals] of groups) {
+      const direction = key.slice(key.lastIndexOf("|") + 1);
+      for (const [start, end] of unionIntervals(intervals)) {
+        bump(start, direction, +1);
+        bump(end, direction, -1);
+      }
+    }
+
+    // ── 4. running totals between consecutive positions ──────────
+    const positions = [...deltas.keys()].sort((a, b) => a - b);
+    const cols = { start: [], end: [], gain: [], loss: [] };
+    let gain = 0;
+    let loss = 0;
+    for (let k = 0; k < positions.length - 1; k++) {
+      gain += deltas.get(positions[k]).gain;
+      loss += deltas.get(positions[k]).loss;
+      if (gain === 0 && loss === 0) continue;
+      cols.start.push(positions[k]);
+      cols.end.push(positions[k + 1]);
+      cols.gain.push(gain);
+      cols.loss.push(loss);
+    }
+    chromosomes[chrom] = cols;
+  }
+
+  return { chromosomes };
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  3. Who's in the cohort, per caller (from cohort.json)
+// ─────────────────────────────────────────────────────────────────
+//
+//  rows  row numbers of cohort.json that pass the filter
+//
+//  For each caller: profiled and failed samples IN THE COHORT. The
+//  profiled count is the new denominator N: "18 of 145", not "of 494".
+// ─────────────────────────────────────────────────────────────────
+export function cohortCounts(cohort, rows, callerId) {
+  const status = cohort.samples[coverageColumn("cn", callerId)] ?? [];
+  let profiled = 0;
+  let failed = 0;
+  for (const i of rows) {
+    if (status[i] === "profiled") profiled += 1;
+    else if (status[i] === "failed") failed += 1;
+  }
+  return { profiled, failed };
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  4. Put it together for the page (loads files; not pure)
+// ─────────────────────────────────────────────────────────────────
+//
+//  Returns everything render() needs for one caller and one cohort:
+//
+//    {
+//      filtered:  true / false
+//      cohortText the tidy filter text ("" when not filtered)
+//      filter, cohort     the parsed filter and cohort.json (when filtered)
+//      nSamples, nTotal   samples in the cohort / in the sheet (when filtered)
+//      counts:    { cnvkit: { profiled, failed }, dragen: … }   every caller
+//      recurrence the counts the plot draws
+//      callsFor(chrom) → the calls the samples panel lists (async)
+//    }
+//
+//  Views are cached by caller + filter, so Back / Forward and caller
+//  switches don't recompute. Computing one loads every chromosome's
+//  calls for that caller (24 small files, then cached by data.js).
+// ─────────────────────────────────────────────────────────────────
+const viewCache = new Map();
+
+export function loadCohortView(manifest, callerId, cohortText) {
+  const key = `${callerId}|${cohortText}`;
+  if (!viewCache.has(key)) viewCache.set(key, buildView(manifest, callerId, cohortText));
+  return viewCache.get(key);
+}
+
+async function buildView(manifest, callerId, cohortText) {
+  // ── a. no cohort in the URL: the whole callset, as before ─────
+  const everyone = () => ({
+    filtered: false,
+    cohortText: "",
+    counts: Object.fromEntries(manifest.callers.map((c) =>
+      [c.id, { profiled: c.n_profiled, failed: c.n_failed }])),
+    recurrence: null,                                  // filled in below
+    callsFor: (chrom) => loadCalls(manifest, callerId, chrom),
+  });
+  if (!cohortText) {
+    const view = everyone();
+    view.recurrence = await loadRecurrence(manifest, callerId);
+    return view;
+  }
+
+  // ── b. read the filter against the sample sheet ───────────────
+  const cohort = await loadCohort();
+  const filter = textToFilter(cohortText, cohort);
+  if (!isFiltered(filter)) {                           // nothing recognisable: everyone
+    const view = everyone();
+    view.recurrence = await loadRecurrence(manifest, callerId);
+    return view;
+  }
+  const rows = rowsMatching(cohort, filter);
+  const keep = new Set(rows.map((i) => cohort.samples.sample_id[i]));
+
+  // ── c. every chromosome's calls, trimmed to the cohort ────────
+  const restricted = {};
+  await Promise.all(manifest.chromosomes.map(async ({ chrom }) => {
+    restricted[chrom] = restrictCalls(await loadCalls(manifest, callerId, chrom), keep);
+  }));
+
+  return {
+    filtered: true,
+    cohortText: filterToText(filter, cohort),
+    filter,
+    cohort,
+    nSamples: rows.length,
+    nTotal: cohort.samples.sample_id.length,
+    counts: Object.fromEntries(manifest.callers.map((c) => [c.id, cohortCounts(cohort, rows, c.id)])),
+    recurrence: recurrenceFromCalls(restricted),
+    callsFor: async (chrom) => restricted[chrom],
+  };
+}

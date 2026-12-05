@@ -11,6 +11,8 @@
 //        domain: [start, end] | null, visible window on that chromosome (bp)
 //        show:   "both" | "gain" | "loss"   which calls the samples panel lists
 //        sample: "S075" | null        whose log2 evidence is open
+//        cohort: "tissue:primary" | ""     the home page's cohort filter, as
+//                                          text ("" = every sample)
 //      }
 //
 //    Drawing code never keeps its own copy of these. It reads the state
@@ -24,9 +26,13 @@
 //
 //  THE URL
 //    The state is also written into the address bar, e.g.
-//      #caller=cnvkit&chr=chr7&x=138.500-142.300&show=loss&s=S075
+//      #cohort=tissue:primary&caller=cnvkit&chr=chr7&x=138.500-142.300&show=loss&s=S075
 //    so a link reopens the exact view, and Back/Forward work.
 //    (x is in Mb with 3 decimals, i.e. to the nearest kb)
+//
+//    cohort= is read and written by the SHARED helpers in
+//    shared/cohort.js, so every page spells it the same way. It's kept
+//    as text here; cohort-view.js turns it into samples.
 // ═════════════════════════════════════════════════════════════════
 
 
@@ -59,6 +65,8 @@ export function createStore(initial) {
 // ─────────────────────────────────────────────────────────────────
 //  2. State ⇄ URL hash
 // ─────────────────────────────────────────────────────────────────
+import { cohortTextFromHash, hashWithCohortText } from "../../shared/cohort.js";
+
 const MB = 1e6;
 
 export function stateToHash(state) {
@@ -72,7 +80,8 @@ export function stateToHash(state) {
     if (state.show && state.show !== "both") parts.push(`show=${state.show}`);   // "both" is the default
     if (state.sample) parts.push(`s=${encodeURIComponent(state.sample)}`);
   }
-  return "#" + parts.join("&");
+  // the cohort goes first, written by the shared helper
+  return hashWithCohortText("#" + parts.join("&"), state.cohort ?? "");
 }
 
 // Read the hash back. Anything missing or invalid falls back to a default,
@@ -81,12 +90,15 @@ export function hashToState(hash, manifest) {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
   const callerIds = manifest.callers.map((c) => c.id);
 
+  // ── cohort (left as text; see cohort-view.js) ────────────────
+  const cohort = cohortTextFromHash(hash);
+
   // ── caller ───────────────────────────────────────────────────
   const caller = callerIds.includes(params.get("caller")) ? params.get("caller") : callerIds[0];
 
   // ── chromosome ───────────────────────────────────────────────
   const chromInfo = manifest.chromosomes.find((c) => c.chrom === params.get("chr"));
-  if (!chromInfo) return { caller, chrom: null, domain: null, show: "both", sample: null };
+  if (!chromInfo) return { caller, chrom: null, domain: null, show: "both", sample: null, cohort };
 
   // ── window (default: the whole chromosome) ───────────────────
   let domain = [0, chromInfo.length];
@@ -101,5 +113,5 @@ export function hashToState(hash, manifest) {
   const sampleParam = params.get("s");
   const sample = sampleParam && /^[\w.-]+$/.test(sampleParam) ? sampleParam : null;
 
-  return { caller, chrom: chromInfo.chrom, domain, show, sample };
+  return { caller, chrom: chromInfo.chrom, domain, show, sample, cohort };
 }

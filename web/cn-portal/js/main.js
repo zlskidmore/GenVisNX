@@ -12,6 +12,13 @@
 //    track-layout.js     the track's maths (pure, tested)
 //    samples-panel.js    the samples with calls in the visible window (shares the x-axis)
 //    log2-panel.js       one sample's log2 bins + segments (shares the x-axis)
+//    cohort-view.js      the data for only the home page's cohort (pure parts tested)
+//
+//  THE COHORT
+//    #cohort=… in the URL (set on the home page) limits EVERY count on
+//    this page to those samples: the plot, N, the samples list. render()
+//    asks cohort-view.js for the cohort's recurrence, N and calls, and
+//    the drawing code below uses them without knowing about cohorts.
 //
 //  HOW A CHANGE FLOWS
 //
@@ -22,7 +29,7 @@
 // ═════════════════════════════════════════════════════════════════
 
 import {
-  manifestUrl, loadManifest, loadRecurrence, loadCalls,
+  manifestUrl, loadManifest, loadCalls,
   cohortMaxFraction, niceCeil, chromosomePeaks, peakInRange, membersInWindow,
   loadSample, neighbourSample, loadAnnotation,
 } from "./data.js";
@@ -31,12 +38,21 @@ import { createRecurrencePlot } from "./recurrence-plot.js";
 import { createSamplesPanel } from "./samples-panel.js";
 import { createLog2Panel } from "./log2-panel.js";
 import { createChromTrack } from "./chrom-track.js";
+import { loadCohortView } from "./cohort-view.js";
+import { startNav } from "../../shared/nav.js";
+import { APP_ROOT, describeFilter, hashWithCohortText } from "../../shared/cohort.js";
 
 
 // ─────────────────────────────────────────────────────────────────
 //  1. Page elements
 // ─────────────────────────────────────────────────────────────────
 const el = {
+  nav: document.querySelector("#app-nav"),
+  cohortBanner: document.querySelector("#cohort-banner"),
+  cohortText: document.querySelector("#cohort-text"),
+  cohortCount: document.querySelector("#cohort-count"),
+  cohortChange: document.querySelector("#cohort-change"),
+  cohortClear: document.querySelector("#cohort-clear"),
   cohort: document.querySelector("#cohort-name"),
   badge: document.querySelector("#synthetic-badge"),
   callerField: document.querySelector("#caller-field"),
@@ -60,7 +76,8 @@ const el = {
   annotationSource: document.querySelector("#annotation-source"),
 };
 
-const pct = (fraction) => `${Math.round(fraction * 100)}%`;
+// 0.183 → "18%". A cohort with no profiled samples gives 0/0 = NaN → "–"
+const pct = (fraction) => Number.isFinite(fraction) ? `${Math.round(fraction * 100)}%` : "–";
 const mb = (bp) => (bp / 1e6).toFixed(1);
 // A range in Mb with enough decimals to tell the ends apart:
 //   140.2–140.6 Mb, but 140.212–140.247 Mb for a step under 1 Mb
@@ -76,6 +93,10 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 //  2. Start up
 // ─────────────────────────────────────────────────────────────────
 async function main() {
+  // ── 2a'. The sidebar (shared with every page). render() tells it
+  //         about cohort changes, so its links keep the cohort.
+  const nav = startNav(el.nav, "cn");
+
   // ── 2a. Load the manifest (callers, chromosomes) ───────────────
   const manifest = await loadManifest(manifestUrl());
 
@@ -152,6 +173,8 @@ async function main() {
 
   // ── 2e. Controls → store ───────────────────────────────────────
   el.caller.addEventListener("change", () => store.set({ caller: el.caller.value }));
+  // Leave the cohort: every sample again (a Back step, like any other change)
+  el.cohortClear.addEventListener("click", () => store.set({ cohort: "", sample: null }));
   el.back.addEventListener("click", () => openChrom(null));
   // Reset zoom keeps the open sample: it only changes the window
   el.reset.addEventListener("click", () => {
@@ -224,16 +247,25 @@ async function main() {
   async function render({ animate = false } = {}) {
     const state = store.get();
     const caller = manifest.callers.find((c) => c.id === state.caller);
-    const recurrence = await loadRecurrence(manifest, state.caller);
+
+    // ── The cohort: which samples count (cohort-view.js) ─────────
+    //    No cohort in the URL → the precomputed file, as always.
+    //    A cohort → recurrence recomputed from its samples' calls,
+    //    and N = the cohort's profiled samples for this caller.
+    const view = await loadCohortView(manifest, state.caller, state.cohort);
+    const { profiled, failed } = view.counts[state.caller];
 
     const data = {
       manifest,
-      recurrence,
-      nProfiled: caller.n_profiled,
-      // Fixed for this caller, whatever the zoom (see recurrence-plot.js)
-      yMax: niceCeil(cohortMaxFraction(recurrence, caller.n_profiled)),
+      view,
+      recurrence: view.recurrence,
+      nProfiled: profiled,
+      nFailed: failed,
+      // Fixed for this caller and cohort, whatever the zoom (see recurrence-plot.js)
+      yMax: profiled ? niceCeil(cohortMaxFraction(view.recurrence, profiled)) : 0.05,
     };
 
+    renderCohort(state, view);
     renderTrack(state);                  // before the plot, so its first frame lands on the track
     plot.update(state, data, { animate });
     renderControls(state);
@@ -310,12 +342,12 @@ async function main() {
       return;
     }
     const [lo, hi] = state.domain;
-    const key = `${state.caller}|${state.chrom}|${lo}|${hi}|${state.show}|${el.samples.clientWidth}`;
+    const key = `${state.caller}|${state.cohort}|${state.chrom}|${lo}|${hi}|${state.show}|${el.samples.clientWidth}`;
     if (key === shownSamplesKey) return;                        // nothing new
     shownSamplesKey = key;
 
     const chromInfo = manifest.chromosomes.find((c) => c.chrom === state.chrom);
-    const calls = await loadCalls(manifest, state.caller, state.chrom);
+    const calls = await data.view.callsFor(state.chrom);       // only the cohort's samples
     if (key !== shownSamplesKey) return;                        // the window moved on meanwhile
 
     const directions = state.show === "both" ? ["loss", "gain"] : [state.show];
@@ -324,7 +356,7 @@ async function main() {
 
     // ── How many in each direction, and the plot's peak in the window ─
     const cols = data.recurrence.chromosomes[state.chrom];
-    const n = caller.n_profiled;
+    const n = data.nProfiled;
     const parts = [];
     let mismatch = null;
     for (const dir of directions) {
@@ -443,6 +475,36 @@ async function main() {
   // ─────────────────────────────────────────────────────────────
   //  3. Everything that isn't the plot
   // ─────────────────────────────────────────────────────────────
+  // ── The cohort banner, the caller dropdown's counts, the sidebar ─
+  //
+  //    Cohort: classification: Subtype B · tissue: primary
+  //            117 of 494 CNVkit-profiled samples · Change · Show all samples
+  function renderCohort(state, view) {
+    // the sidebar's links carry the cohort (or none)
+    nav.setCohort(view.cohortText);
+
+    // the dropdown says how many samples each caller has IN THIS COHORT
+    for (const option of el.caller.options) {
+      const caller = manifest.callers.find((c) => c.id === option.value);
+      option.textContent = `${caller.label} (${view.counts[caller.id].profiled} samples)`;
+    }
+
+    el.cohortBanner.hidden = !view.filtered;
+    if (!view.filtered) return;
+
+    const caller = manifest.callers.find((c) => c.id === state.caller);
+    const n = view.counts[state.caller].profiled;
+    el.cohortText.textContent = describeFilter(view.filter, view.cohort);
+    el.cohortCount.textContent =
+      `${n} of ${caller.n_profiled} ${caller.label}-profiled samples ` +
+      `(${view.nSamples} of ${view.nTotal} samples in the cohort)`;
+
+    // "Change": back to the home page with the same cohort
+    const home = new URL("index.html", APP_ROOT);
+    home.hash = hashWithCohortText("", view.cohortText);
+    el.cohortChange.href = home;
+  }
+
   function renderControls(state) {
     el.caller.value = state.caller;
     el.back.hidden = state.chrom === null;
@@ -450,11 +512,13 @@ async function main() {
   }
 
   function renderText(state, caller, data) {
-    const n = caller.n_profiled;
+    const n = data.nProfiled;
     const peaks = chromosomePeaks(data.recurrence, manifest.chromosomes);
 
     // ── 3a. The headline: the one sentence a reader should take away ─
-    if (state.chrom === null) {
+    if (n === 0) {
+      el.headline.innerHTML = `No samples in this cohort were profiled by ${caller.label}.`;
+    } else if (state.chrom === null) {
       const topGain = peaks.reduce((a, b) => (b.gain.n > a.gain.n ? b : a));
       const topLoss = peaks.reduce((a, b) => (b.loss.n > a.loss.n ? b : a));
       el.headline.innerHTML =
@@ -472,8 +536,10 @@ async function main() {
 
     // ── 3b. The denominator, spelled out ─────────────────────────
     el.denominator.innerHTML =
-      `Percentages are out of <b>${n}</b> samples that ${caller.label} profiled successfully` +
-      (caller.n_failed ? ` (${caller.n_failed} failed and aren't counted)` : "") +
+      `Percentages are out of <b>${n}</b> samples ` +
+      (data.view.filtered ? "<b>in this cohort</b> " : "") +
+      `that ${caller.label} profiled successfully` +
+      (data.nFailed ? ` (${data.nFailed} failed and aren't counted)` : "") +
       `. Samples with no events still count. Filtered calls, and chrX/chrY calls in samples of unknown sex, aren't counted.`;
 
     // ── 3c. The table: same numbers as the plot, readable without it ─

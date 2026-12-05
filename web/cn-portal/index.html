@@ -40,6 +40,15 @@
     }
     .muted { color: var(--ink-2); }
 
+    /* ── The cohort banner: which samples every number below counts ── */
+    .cohort-banner {
+      display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline;
+      margin: 0 0 14px; padding: 8px 12px;
+      border: 1px solid var(--ink-3); border-radius: 8px;
+      font-size: 14px;
+    }
+    .cohort-banner a { color: var(--ink); }
+
     /* ── Controls: one row above the chart ───────────────────── */
     .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
     .controls label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
@@ -259,12 +268,8 @@
 </head>
 
 <body class="app">
-<!-- ── The sidebar, shared by every page (../shared/nav.js) ────── -->
+<!-- ── The sidebar, shared by every page (js/main.js starts it) ── -->
 <nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
-<script type="module">
-  import { startNav } from "../shared/nav.js";
-  startNav(document.querySelector("#app-nav"), "cn");
-</script>
 
 <main>
   <!-- ── Title ──────────────────────────────────────────────── -->
@@ -273,6 +278,14 @@
     <span id="cohort-name">Loading…</span>
     <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
   </p>
+
+  <!-- ── The cohort chosen on the home page (only when one is) ─ -->
+  <div id="cohort-banner" class="cohort-banner" role="status" hidden>
+    <span><b>Cohort:</b> <span id="cohort-text"></span></span>
+    <span id="cohort-count" class="muted"></span>
+    <a id="cohort-change" href="../index.html">Change</a>
+    <button id="cohort-clear" type="button">Show all samples</button>
+  </div>
 
   <!-- ── Controls ───────────────────────────────────────────── -->
   <div class="controls">
