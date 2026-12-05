@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Home: choose the cohort, then open a module
+
+ Serve the web/ folder and open the root:
+     python3 -m http.server 8000 --directory web
+     → http://localhost:8000/
+
+ Reads data/demo/cohort.json (made by the engine: genvisnx-cohort).
+ The JavaScript starts at home/main.js. Shared pieces (sidebar,
+ colours, cohort loading) are in shared/.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cohort · GenVisNX</title>
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="shared/app.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Page layout
+       ═════════════════════════════════════════════════════════════ */
+    main { max-width: 1180px; padding: 24px 28px 48px; }
+    h1 { font-size: 22px; margin: 0 0 2px; }
+    .subtitle { color: var(--ink-2); margin: 0 0 22px; }
+    .badge {
+      display: inline-block; margin-left: 6px; padding: 0 7px;
+      border: 1px solid var(--rule); border-radius: 10px;
+      font-size: 12px; color: var(--ink-2); vertical-align: 2px;
+    }
+    .error { color: var(--gain); font-weight: 600; }
+
+    /* ═════════════════════════════════════════════════════════════
+       2. The tiles (home/tiles.js)
+          A grid that wraps: two narrow tiles, then wider module
+          tiles. Each tile is a bordered box; text uses text inks only.
+       ═════════════════════════════════════════════════════════════ */
+    .tiles {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 14px;
+    }
+    .tile {
+      padding: 14px 16px;
+      border: 1px solid var(--rule); border-radius: 10px;
+    }
+    .tile-module { grid-column: span 2; }            /* room for the meters */
+
+    .tile-label { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .tile-value {
+      margin: 4px 0 2px;
+      font-size: 32px; font-weight: 600; line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+    }
+    .tile-unit { font-size: 14px; font-weight: 400; color: var(--ink-2); }
+    .tile-note { margin: 0; font-size: 13px; color: var(--ink-2); }
+
+    .tile-header { display: flex; justify-content: space-between; align-items: baseline; }
+    .tile-open { font-size: 13px; color: var(--ink); }
+
+    /* ── meters: name | bar | figures, one row per caller ─────── */
+    .meters {
+      display: grid;
+      grid-template-columns: max-content minmax(60px, 1fr) max-content;
+      gap: 6px 10px; align-items: center;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    .meter-name { color: var(--ink); }
+    .meter-track { height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+    .meter-fill { height: 100%; border-radius: 4px; background: var(--ink-2); }
+    .meter-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+    @media (max-width: 760px) {
+      main { padding: 18px 14px 40px; }
+      .tile-module { grid-column: 1 / -1; }
+    }
+  </style>
+</head>
+
+<body class="app">
+<!-- ── The sidebar (shared/nav.js fills it in) ─────────────────── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title ──────────────────────────────────────────────── -->
+  <h1>Cohort</h1>
+  <p class="subtitle">
+    <span id="cohort-name">Loading…</span>
+    <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
+  </p>
+  <p id="error" class="error" hidden></p>
+
+  <!-- ── Headline numbers (home/tiles.js) ───────────────────── -->
+  <div id="tiles" class="tiles"></div>
+</main>
+
+<script type="module" src="home/main.js"></script>
+</body>
+</html>

@@ -18,48 +18,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Copy-number recurrence · GenVisNX</title>
 
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+
   <style>
     /* ═════════════════════════════════════════════════════════════
-       1. Colour tokens
-          Every colour on the page comes from here. The plot uses the
-          same variables through CSS classes, so dark mode needs no JS.
+       1. Colour tokens, base text and the sidebar frame now live in
+          ../shared/app.css (linked above), so every page matches.
        ═════════════════════════════════════════════════════════════ */
-    :root {
-      --surface: #ffffff;
-      --surface-2: #f6f6f4;        /* chromosome bands, table stripes */
-      --ink: #1d1d1b;              /* main text */
-      --ink-2: #5f5f5a;            /* secondary text */
-      --ink-3: #8c8c86;            /* axis text */
-      --rule: #e4e4df;             /* gridlines, borders */
-      --gain: #ec4647;             /* gains: red, above zero */
-      --loss: #257de0;             /* losses: blue, below zero */
-      --focus: #1d1d1b;
-      color-scheme: light dark;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --surface: #191919;
-        --surface-2: #222220;
-        --ink: #ececea;
-        --ink-2: #a9a9a3;
-        --ink-3: #7d7d78;
-        --rule: #33332f;
-        --gain: #eb6263;
-        --loss: #338ced;
-        --focus: #ececea;
-      }
-    }
 
     /* ═════════════════════════════════════════════════════════════
        2. Page layout
        ═════════════════════════════════════════════════════════════ */
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--surface);
-      color: var(--ink);
-      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
     main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
     h1 { font-size: 22px; margin: 0 0 2px; }
     .subtitle { color: var(--ink-2); margin: 0 0 18px; }
@@ -69,7 +39,6 @@
       font-size: 12px; color: var(--ink-2); vertical-align: 2px;
     }
     .muted { color: var(--ink-2); }
-    [hidden] { display: none !important; }
 
     /* ── Controls: one row above the chart ───────────────────── */
     .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
@@ -80,7 +49,6 @@
       padding: 4px 10px; cursor: pointer;
     }
     button:hover, select:hover { border-color: var(--ink-3); }
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
     .legend { display: flex; gap: 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
     .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
@@ -290,7 +258,14 @@
   </style>
 </head>
 
-<body>
+<body class="app">
+<!-- ── The sidebar, shared by every page (../shared/nav.js) ────── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+<script type="module">
+  import { startNav } from "../shared/nav.js";
+  startNav(document.querySelector("#app-nav"), "cn");
+</script>
+
 <main>
   <!-- ── Title ──────────────────────────────────────────────── -->
   <h1>Copy-number recurrence</h1>
