@@ -49,7 +49,7 @@ const el = {
   chart: document.querySelector("#chart"),
   track: document.querySelector("#track"),
   trackTooltip: document.querySelector("#track-tooltip"),
-  tooltip: document.querySelector("#tooltip"),
+  readout: document.querySelector("#readout"),
   denominator: document.querySelector("#denominator"),
   tableBody: document.querySelector("#peaks tbody"),
   tableCaption: document.querySelector("#peaks caption"),
@@ -111,7 +111,7 @@ async function main() {
     onWindow: (domain, how) => store.set({ domain }, how),
   });
 
-  const plot = createRecurrencePlot(el.chart, el.tooltip, {
+  const plot = createRecurrencePlot(el.chart, el.readout, {
     onChooseChrom: (chrom) => openChrom(chrom),
     onSelect: (selection) => store.set({ selection }),
     // every frame the plot draws, everything below follows the same x-axis

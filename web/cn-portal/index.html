@@ -122,6 +122,37 @@
     .selection circle { fill: var(--ink); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
 
     /* ═════════════════════════════════════════════════════════════
+       3. (cont.) Plot + readout side by side
+          The readout is a fixed mini table, so hovering never covers
+          the data. It sticks to the top of the window while you scroll
+          down to the panels below.
+       ═════════════════════════════════════════════════════════════ */
+    .viz { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 0 20px; align-items: start; }
+    .viz-main { min-width: 0; }
+    .readout {
+      position: sticky; top: 12px;
+      padding: 10px 12px; margin-top: 18px;
+      border: 1px solid var(--rule); border-radius: 8px;
+      font-size: 13px; min-height: 150px;
+    }
+    .readout.active { border-color: var(--ink-3); }
+    .readout-title { font-weight: 600; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+    .readout table { margin: 0; font-size: 13px; width: 100%; }
+    .readout th, .readout td { padding: 2px 8px 2px 0; }
+    .readout thead th { font-weight: 400; font-size: 11px; color: var(--ink-3); border-bottom: 1px solid var(--rule); }
+    .readout tbody th { font-weight: 400; white-space: nowrap; }
+    .readout td.where { color: var(--ink-2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .readout tbody tr { cursor: default; }
+    .readout tbody tr:hover { background: none; }
+    .readout-note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
+
+    /* Narrow screens: one column, the readout above the plot */
+    @media (max-width: 760px) {
+      .viz { grid-template-columns: minmax(0, 1fr); }
+      .readout { order: -1; position: static; margin: 0 0 8px; min-height: 0; }
+    }
+
+    /* ═════════════════════════════════════════════════════════════
        3a. The chromosome track (chrom-track.js)
            Bands are ink at different strengths (fill-opacity set in JS
            from the Giemsa stain), so dark mode needs nothing extra.
@@ -260,9 +291,12 @@
   <p id="hint" class="hint"></p>
   <p id="error" class="error" hidden></p>
 
-  <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome">
-    <div id="tooltip" class="tooltip" hidden></div>
-  </div>
+  <!-- ── Two columns: every panel on the left (they share one x-axis,
+          so they must be the same width), the hover readout on the right ── -->
+  <div class="viz">
+  <div class="viz-main">
+
+  <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome"></div>
 
   <!-- ── The chromosome track: ideogram → genes; drag to zoom (chrom-track.js) ── -->
   <div id="track" class="track-panel" hidden>
@@ -280,6 +314,12 @@
   <div id="evidence" class="evidence-panel" hidden>
     <div id="evidence-tooltip" class="tooltip" hidden></div>
   </div>
+
+  </div><!-- /.viz-main -->
+
+  <!-- ── The values under the hover line (recurrence-plot.js §7) ── -->
+  <aside id="readout" class="readout" aria-live="polite"></aside>
+  </div><!-- /.viz -->
 
   <p id="denominator" class="note"></p>
   <p id="annotation-source" class="note"></p>

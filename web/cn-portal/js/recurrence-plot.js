@@ -76,7 +76,7 @@ const pct = d3.format(".0%");                   // 0.183 → "18%"
 const mb = (bp) => d3.format(",.2f")(bp / 1e6);  // 140123456 → "140.12"
 const shortName = (chrom) => chrom.replace(/^chr/, "");
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const PLURAL = { gain: "gains", loss: "losses" };
+const cap = (word) => word[0].toUpperCase() + word.slice(1);     // "gain" → "Gain"
 
 
 // ═════════════════════════════════════════════════════════════════
@@ -84,7 +84,8 @@ const PLURAL = { gain: "gains", loss: "losses" };
 // ═════════════════════════════════════════════════════════════════
 //
 //  container  the <div> to draw into
-//  tooltip    the <div> used for the hover tooltip
+//  readout    the <aside> beside the plot that shows the hover values
+//             (a fixed mini table, so nothing pops up over the data)
 //  callbacks  how the plot asks the page to change the state (it never
 //             changes it itself):
 //               onChooseChrom(chrom)        a chromosome was clicked (genome view)
@@ -92,7 +93,7 @@ const PLURAL = { gain: "gains", loss: "losses" };
 //               onFrame({ x })              every redraw, so linked panels can
 //                                           follow the same x-axis frame by frame
 // ─────────────────────────────────────────────────────────────────
-export function createRecurrencePlot(container, tooltip, callbacks) {
+export function createRecurrencePlot(container, readout, callbacks) {
 
   // ── 1. The SVG and its layers (created once, reused every frame) ─
   const svg = d3.select(container).append("svg").attr("class", "recurrence");
@@ -517,7 +518,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
 
   function hideHover() {
     hoverLine.style("display", "none");
-    tooltip.hidden = true;
+    showIdleReadout();
   }
 
   function onPointerLeave() {
@@ -542,7 +543,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     return { chrom: c.chrom, lo, hi, mid: Math.floor((lo + hi) / 2) };
   }
 
-  function showHoverAt([px, py]) {
+  function showHoverAt([px]) {
     if (px < size.left || px > size.right) return hideHover();
     const where = locate(px);
     if (!where) return hideHover();
@@ -555,40 +556,51 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     const loss = peakInRange(cols, "loss", where.lo, where.hi);
     const pixelBp = where.hi - where.lo;
 
-    // ── Tooltip text ─────────────────────────────────────────────
-    const line = (dir, peak) => {
-      if (peak.n === 0) return `<div class="row muted">No ${PLURAL[dir]} reported here</div>`;
-      return `
-        <div class="row"><span class="swatch ${dir}"></span>
-          <b>${pct(peak.n / n)} ${dir}</b>
-          <span class="muted">· ${peak.n}/${n} samples reported a ${dir}</span></div>
-        <div class="row muted extent">${where.chrom}:${mb(peak.start)}–${mb(peak.end)} Mb</div>`;
-    };
+    // ── The readout: a small fixed table beside the plot ─────────
+    //
+    //      chr7:140.25 Mb
+    //              %     samples    where
+    //      ■ Gain  17%   84/494     69.00–70.80 Mb
+    //      ■ Loss  18%   89/494     140.19–140.62 Mb
+    //
+    //   Same numbers the tooltip used to show; it just doesn't move
+    //   or cover the data.
+    const row = (dir, peak) => peak.n === 0
+      ? `<tr class="muted"><th scope="row"><span class="swatch ${dir}"></span>${cap(dir)}</th>
+           <td class="num">–</td><td class="num">0/${n}</td><td></td></tr>`
+      : `<tr><th scope="row"><span class="swatch ${dir}"></span>${cap(dir)}</th>
+           <td class="num"><b>${pct(peak.n / n)}</b></td>
+           <td class="num">${peak.n}/${n}</td>
+           <td class="where">${mb(peak.start)}–${mb(peak.end)}</td></tr>`;
 
-    tooltip.innerHTML = `
-      <div class="title">${where.chrom}:${mb(where.mid)} Mb</div>
-      ${line("gain", gain)}
-      ${line("loss", loss)}
-      ${pixelBp > 50_000
-        ? `<div class="hint">This pixel spans ${mb(pixelBp)} Mb; showing its highest values.
-           ${page.state.chrom === null ? "Click to open the chromosome." : "Drag on the chromosome below to zoom in."}</div>`
-        : ""}
-      ${page.state.chrom !== null
-        ? `<div class="hint">Click above the line for gains, below for losses, to list the samples.</div>`
-        : ""}`;
-    tooltip.hidden = false;
-
-    // ── Position: beside the cursor, flipped near the right edge ──
-    const tipWidth = tooltip.offsetWidth;
-    const flip = px + 16 + tipWidth > size.width;
-    tooltip.style.left = `${flip ? px - 16 - tipWidth : px + 16}px`;
-    tooltip.style.top = `${Math.max(0, py - 20)}px`;
+    readout.innerHTML = `
+      <div class="readout-title">${where.chrom}:${mb(where.mid)} Mb</div>
+      <table>
+        <thead><tr><th></th><th class="num">%</th><th class="num">samples</th><th>where (Mb)</th></tr></thead>
+        <tbody>${row("gain", gain)}${row("loss", loss)}</tbody>
+      </table>
+      <p class="readout-note">
+        ${pixelBp > 50_000 ? `One pixel here spans ${mb(pixelBp)} Mb; its highest values are shown. ` : ""}
+        ${page.state.chrom === null
+          ? "Click to open the chromosome."
+          : "Click above the line for gains, below for losses, to list the samples."}
+      </p>`;
+    readout.classList.add("active");
 
     hoverLine
       .style("display", null)
       .attr("x1", px).attr("x2", px)
       .attr("y1", size.top).attr("y2", size.bottom);
   }
+
+  // When the pointer isn't over the plot: say what the readout is for
+  function showIdleReadout() {
+    readout.classList.remove("active");
+    readout.innerHTML = `
+      <div class="readout-title muted">Hover the plot</div>
+      <p class="readout-note">The exact gain and loss under the line appear here.</p>`;
+  }
+  showIdleReadout();
 
 
   // ─────────────────────────────────────────────────────────────
