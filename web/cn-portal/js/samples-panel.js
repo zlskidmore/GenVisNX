@@ -46,6 +46,7 @@
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { enableDragPan } from "./drag-pan.js";
+import { createGuideLine, guidePx } from "./hover-guide.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -64,7 +65,7 @@ const mb = (bp) => d3.format(",.2f")(bp / 1e6);
 const length = (bp) => (bp >= 1e6 ? `${d3.format(",.1f")(bp / 1e6)} Mb` : `${d3.format(",")(Math.round(bp / 1e3))} kb`);
 
 
-export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
+export function createSamplesPanel(container, readout, { onPick, onPan, onHover } = {}) {
 
   // ── 1. SVG layers (created once) ─────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "samples");
@@ -76,12 +77,14 @@ export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
   const chosenMark = chosenRow.append("rect").attr("class", "mark");
   const gRows = svg.append("g").attr("class", "rows");
   const hoverRow = svg.append("rect").attr("class", "hover-row").style("display", "none");
+  const guide = createGuideLine(svg);             // the shared dashed line
   const overlay = svg.append("rect").attr("class", "overlay pickable");
 
   let data = null;        // { chromInfo, calls, members }
   let x = null;           // the plot's current x-scale (genome bp → px)
   let layout = null;      // { width, rowH, height }
   let chosen = null;      // sample id whose evidence is open, or null
+  let guideBp = null;     // the hovered genome position (any panel), or null
 
   // Grab the rows and drag sideways to move along the chromosome
   // (a short press is still a click on a row: see drag-pan.js)
@@ -111,7 +114,7 @@ export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
       .attr("x", MARGIN.left).attr("y", 0)
       .attr("width", width - MARGIN.left - MARGIN.right).attr("height", height)
       .on("pointermove", onPointerMove)
-      .on("pointerleave", hideHover)
+      .on("pointerleave", () => { hideHover(); onHover?.(null); })
       .on("click", onClick);
 
     // ── 2b. One <g class="row"> per sample, keyed by sample id ─────
@@ -204,7 +207,18 @@ export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
   // ═══════════════════════════════════════════════════════════════
   function drawWindow(frame) {
     x = frame.x;
-    if (data && !container.hidden) positionBars();
+    if (data && !container.hidden) { positionBars(); placeGuide(); }
+  }
+
+  // ── The shared dashed line, top to bottom of the rows ───────────
+  function showGuide(bp) {
+    guideBp = bp;
+    placeGuide();
+  }
+  function placeGuide() {
+    const px = layout && guidePx(x, guideBp, MARGIN.left, layout.width - MARGIN.right);
+    if (px === null || !data || container.hidden) return guide.hide();
+    guide.show(px, MARGIN.top, layout.height - MARGIN.bottom);
   }
 
   function positionBars() {
@@ -219,7 +233,8 @@ export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
   //  4. Hover: which row, and what did that sample call?
   // ═══════════════════════════════════════════════════════════════
   function onPointerMove(event) {
-    const [, py] = d3.pointer(event, svg.node());
+    const [px, py] = d3.pointer(event, svg.node());
+    if (x) onHover?.(x.invert(px));                // dashed line in every panel
     const index = Math.floor((py - MARGIN.top) / layout.rowH);
     const member = data.members[index];
     if (!member) return hideHover();
@@ -282,5 +297,5 @@ export function createSamplesPanel(container, readout, { onPick, onPan } = {}) {
     showIdleReadout();
   }
 
-  return { setData, setChosen, drawWindow, overlay };
+  return { setData, setChosen, drawWindow, overlay, showGuide };
 }

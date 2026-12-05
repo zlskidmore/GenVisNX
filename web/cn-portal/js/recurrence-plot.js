@@ -89,6 +89,7 @@ const cap = (word) => word[0].toUpperCase() + word.slice(1);     // "gain" → "
 //  callbacks  how the plot asks the page to change the state (it never
 //             changes it itself):
 //               onChooseChrom(chrom)        a chromosome NAME was clicked (genome view)
+//               onHover(bp | null)          the pointer is at genome bp (see hover-guide.js)
 //               onFrame({ x })              every redraw, so linked panels can
 //                                           follow the same x-axis frame by frame
 // ─────────────────────────────────────────────────────────────────
@@ -478,6 +479,7 @@ export function createRecurrencePlot(container, readout, callbacks) {
   function onPointerLeave() {
     lastPointer = null;
     hideHover();
+    callbacks.onHover?.(null);                     // the other panels drop their line too
   }
 
   // Which chromosome + which stretch of it does this pixel column cover?
@@ -545,6 +547,10 @@ export function createRecurrencePlot(container, readout, callbacks) {
       .style("display", null)
       .attr("x1", px).attr("x2", px)
       .attr("y1", size.top).attr("y2", size.bottom);
+
+    // tell the other panels where we are (genome bp)
+    const x = d3.scaleLinear(shown.domain, [size.left, size.right]);
+    callbacks.onHover?.(x.invert(px));
   }
 
   // When the pointer isn't over the plot: say what the readout is for
@@ -553,6 +559,20 @@ export function createRecurrencePlot(container, readout, callbacks) {
     readout.innerHTML = `
       <div class="readout-title muted">Hover the plot</div>
       <p class="readout-note">The exact gain and loss under the line appear here.</p>`;
+  }
+
+  // ── Another panel is hovered: draw the same dashed line here ────
+  //    (just the line: the readout stays for THIS plot's own hover)
+  function showGuide(bp) {
+    if (lastPointer) return;                       // we're the one being hovered
+    if (bp === null || animating || !shown) return hoverLine.style("display", "none");
+    const x = d3.scaleLinear(shown.domain, [size.left, size.right]);
+    const px = x(bp);
+    if (px < size.left || px > size.right) return hoverLine.style("display", "none");
+    hoverLine
+      .style("display", null)
+      .attr("x1", px).attr("x2", px)
+      .attr("y1", size.top).attr("y2", size.bottom);
   }
   showIdleReadout();
 
@@ -607,5 +627,5 @@ export function createRecurrencePlot(container, readout, callbacks) {
       .on("pointerleave", onPointerLeave);
   }
 
-  return { update };
+  return { update, showGuide };
 }

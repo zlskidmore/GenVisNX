@@ -50,6 +50,7 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { lastStartAtOrBefore, levelAt, nearestBin } from "./data.js";
 import { enableDragPan } from "./drag-pan.js";
+import { createGuideLine, guidePx } from "./hover-guide.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ const signed = d3.format("+.2f");
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 
-export function createLog2Panel(container, readout, { onPan } = {}) {
+export function createLog2Panel(container, readout, { onPan, onHover } = {}) {
 
   // ── 1. Layers, back to front ─────────────────────────────────────
   //    canvas (dots) sits UNDER the svg; the svg background is empty,
@@ -84,6 +85,7 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
   const gYAxis = svg.append("g").attr("class", "axis y");
   const gXAxis = svg.append("g").attr("class", "axis x");
   const hoverDot = svg.append("circle").attr("class", "hover-dot").attr("r", 4).style("display", "none");
+  const guide = createGuideLine(svg);             // the shared dashed line
   const overlay = svg.append("rect").attr("class", "overlay");
 
   let data = null;         // { chromInfo, evidence, sampleId, calls }
@@ -93,6 +95,7 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
   let size = null;         // { width, left, right, top, bottom }
   let y = null;
   let timer = null;
+  let guideBp = null;      // the hovered genome position (any panel), or null
 
   // Grab the plot and drag sideways to move along the chromosome
   if (onPan) enableDragPan(overlay, { getView: () => data && { x, chromInfo: data.chromInfo }, onPan });
@@ -133,7 +136,7 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
       .attr("x", size.left).attr("y", 0)
       .attr("width", size.right - size.left).attr("height", HEIGHT)
       .on("pointermove", onPointerMove)
-      .on("pointerleave", hideHover);
+      .on("pointerleave", () => { hideHover(); onHover?.(null); });
 
     // ── 2b. y: fixed, the same for every sample ─────────────────────
     y = d3.scaleLinear([-Y_LIMIT, Y_LIMIT], [size.bottom, size.top]);
@@ -190,7 +193,18 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
   // ═══════════════════════════════════════════════════════════════
   function drawWindow(frame) {
     x = frame.x;
-    if (data && !container.hidden) draw();
+    if (data && !container.hidden) { draw(); placeGuide(); }
+  }
+
+  // ── The shared dashed line, top to bottom of the plot ───────────
+  function showGuide(bp) {
+    guideBp = bp;
+    placeGuide();
+  }
+  function placeGuide() {
+    const px = size && guidePx(x, guideBp, size.left, size.right);
+    if (px === null || !data || container.hidden) return guide.hide();
+    guide.show(px, size.top, size.bottom);
   }
 
   function draw() {
@@ -360,6 +374,7 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
   function onPointerMove(event) {
     if (!x) return;
     const [px] = d3.pointer(event, svg.node());
+    onHover?.(x.invert(px));                       // dashed line in every panel
     const { evidence, chromInfo, sampleId } = data;
     const pos = x.invert(px) - chromInfo.offset;
 
@@ -426,5 +441,5 @@ export function createLog2Panel(container, readout, { onPan } = {}) {
     showIdleReadout();
   }
 
-  return { setData, drawWindow, overlay };
+  return { setData, drawWindow, overlay, showGuide };
 }

@@ -37,6 +37,7 @@
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { geneness, visibleGenes, packGenes, clampWindow } from "./track-layout.js";
+import { createGuideLine, guidePx } from "./hover-guide.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -71,7 +72,7 @@ const PRIORITY = { protein_coding: 2, lncRNA: 1 };
 const isUnnamed = (name) => /^ENSG\d/.test(name);
 
 
-export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
+export function createChromTrack(container, tooltip, { onWindow, onPan, onHover } = {}) {
 
   // ── 1. Layers ────────────────────────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "track");
@@ -95,6 +96,8 @@ export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
   const gGenes = gDetail.append("g").attr("class", "genes");
   const status = svg.append("text").attr("class", "track-status");
   const gDtBrush = svg.append("g").attr("class", "brush detail-brush");
+  const guide = createGuideLine(svg);            // the shared dashed line (detail row only)
+  let guideBp = null;                            // where it is, in genome bp
 
   let data = null;       // { chromInfo, bands, genes, genesMissing }
   let x = null;          // the plot's x (GENOME bp → px)
@@ -185,7 +188,7 @@ export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
   // Hover over the detail row (the brush's own rectangle gets the events)
   gDtBrush
     .on("pointermove.hover", onPointerMove)
-    .on("pointerleave.hover", hideHover);
+    .on("pointerleave.hover", () => { hideHover(); onHover?.(null); });
 
 
   // ═══════════════════════════════════════════════════════════════
@@ -225,7 +228,18 @@ export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
   // ═══════════════════════════════════════════════════════════════
   function drawWindow(frame) {
     x = frame.x;
-    if (data && !container.hidden) draw();
+    if (data && !container.hidden) { draw(); placeGuide(); }
+  }
+
+  // ── The shared dashed line, across the detail row ───────────────
+  function showGuide(bp) {
+    guideBp = bp;
+    placeGuide();
+  }
+  function placeGuide() {
+    const px = size && guidePx(x, guideBp, size.left, size.right);
+    if (px === null || !data) return guide.hide();
+    guide.show(px, DETAIL.top - 4, DETAIL.bottom);
   }
 
   function draw() {
@@ -423,7 +437,8 @@ export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
   function onPointerMove(event) {
     if (!data || !x) return;
     const [px, py] = d3.pointer(event, svg.node());
-    if (py < DETAIL.top - 4) return hideHover();
+    if (py < DETAIL.top - 4) { onHover?.(null); return hideHover(); }   // over the overview row
+    onHover?.(x.invert(px));                       // dashed line in every panel
     const pos = x.invert(px) - data.chromInfo.offset;
     let html = null;
 
@@ -464,5 +479,5 @@ export function createChromTrack(container, tooltip, { onWindow, onPan } = {}) {
     tooltip.hidden = true;
   }
 
-  return { setData, drawWindow };
+  return { setData, drawWindow, showGuide };
 }

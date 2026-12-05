@@ -112,18 +112,28 @@ async function main() {
     store.set({ domain }, "replace");
   };
 
+  // Hover anywhere → the same dashed line in every panel (hover-guide.js).
+  // `bp` is a genome position, or null when the pointer leaves a panel.
+  // (The panels are created just below; this only runs on a hover.)
+  const onHover = (bp) => {
+    for (const panel of [plot, track, samplesPanel, log2Panel]) panel.showGuide(bp);
+  };
+
   const samplesPanel = createSamplesPanel(el.samples, el.samplesReadout, {
     onPick: (sample) => store.set({ sample }),
     onPan,
+    onHover,
   });
-  const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout, { onPan });
+  const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout, { onPan, onHover });
   const track = createChromTrack(el.track, el.trackTooltip, {
     onWindow: (domain, how) => store.set({ domain }, how),
     onPan,
+    onHover,
   });
 
   const plot = createRecurrencePlot(el.chart, el.readout, {
     onChooseChrom: (chrom) => openChrom(chrom),
+    onHover,
     // every frame the plot draws, everything below follows the same x-axis
     onFrame: (frame) => {
       track.drawWindow(frame);
