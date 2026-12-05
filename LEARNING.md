@@ -60,6 +60,31 @@ then ask Claude for a **hint**, not the answer, unless you want the answer.
 
 ---
 
+## Branch workflow: Claude builds, you review and merge
+
+Each feature lives on its own branch, with a review guide in `docs/branches/`.
+`main` only changes when **you** merge. The overall copy-number plan is in
+[docs/plans/cn-portal.md](docs/plans/cn-portal.md).
+
+```bash
+git branch                          # list branches (* = the one you're on)
+git switch cn/records               # check one out to try it
+git diff main...cn/records          # everything the branch changes
+git log main..cn/records            # its commits
+git switch main && git merge --no-ff cn/records   # accept it
+```
+
+| Branch | Review guide | Status |
+|---|---|---|
+| `cn/records` | [docs/branches/01-cn-records.md](docs/branches/01-cn-records.md) | ready for review |
+| `cn/exact-recurrence` | – | next |
+| `cn/cnvkit-reader` | – | next (independent of the one above) |
+
+Keep branches small: one view or one input format each. If a review
+grows past about an hour, ask Claude to split the branch.
+
+---
+
 ## Stage 1: the engine (VCF → Parquet)
 
 | ✓ | Step | File | What you build |

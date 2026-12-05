@@ -1,0 +1,8 @@
+# Synthetic manifest for tests. No patient data.
+sample_id	caller	status	sex
+A	generic	profiled	female
+B	generic	profiled	XY
+C	generic	profiled	XX
+D	generic	profiled	M
+E	generic	failed	XX
+F	generic	profiled	NA

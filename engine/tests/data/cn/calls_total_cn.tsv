@@ -1,0 +1,8 @@
+# Synthetic, 0-based half-open coordinates, integer copy number only.
+sample_id	chrom	start	end	total_cn	minor_cn	log2
+A	chrX	0	1000	1	0	-0.9
+B	chrX	0	1000	1	0	-0.1
+F	chrX	0	1000	3	NA	0.4
+C	2	100	2000	3	1	0.5
+D	chr2	100	2000	2	1	0.0
+B	chrY	0	500	0	0	NA
