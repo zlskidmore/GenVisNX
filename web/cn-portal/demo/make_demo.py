@@ -461,6 +461,8 @@ def main():
         "assembly": "GRCh38",
         "coordinates": "zero-based, half-open [start, end)",
         "chromosomes": chromosomes,
+        # genes + cytobands for the chromosome track (made by tools/make_annotation.py)
+        "annotation": "../annotation/GRCh38/",
         "callers": [],
     }
 

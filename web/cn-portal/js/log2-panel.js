@@ -30,7 +30,7 @@
 //    so D3 can animate it.
 //
 //  LINKED LIKE THE SAMPLES PANEL
-//    drawWindow({ x }) on every plot frame; overlay = a zoom target.
+//    drawWindow({ x }) on every plot frame (zoom on the chromosome track).
 //
 //  D3 TRANSITIONS (moving to another sample)
 //    • each new segment line starts at the OLD sample's level at that
@@ -76,7 +76,7 @@ export function createLog2Panel(container, tooltip) {
   const gXAxis = svg.append("g").attr("class", "axis x");
   const pin = svg.append("line").attr("class", "pin");
   const hoverDot = svg.append("circle").attr("class", "hover-dot").attr("r", 4).style("display", "none");
-  const overlay = svg.append("rect").attr("class", "overlay pannable");
+  const overlay = svg.append("rect").attr("class", "overlay");
 
   let data = null;         // { chromInfo, evidence, sampleId, calls, pos }
   let previous = null;     // the sample shown before, for the cross-fade

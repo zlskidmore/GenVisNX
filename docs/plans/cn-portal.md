@@ -286,6 +286,12 @@ only by default (`--bins` for more), into a gitignored folder, because they are 
 Whether the engine bundle uses the same per-file layout, or something smaller (binary,
 or bins re-summarised for display), is open until we see real CNVkit `.cnr` sizes.
 
+**Zoom moved to a chromosome track (2026-12-05, `web/cn-portal-overview`):** you asked
+for click-and-drag zooming on a sub-plot instead of on the recurrence plot. Clicking the
+plot still selects a gain/loss. The new track shows a cytoband ideogram (UCSC) that
+morphs into genes (GENCODE v50 basic GTF, converted by `web/cn-portal/tools/make_annotation.py`,
+which also reads GFF3) as you zoom in. Scroll-zoom and drag-pan were removed.
+
 ---
 
 ## 8. Assumptions that need representative files

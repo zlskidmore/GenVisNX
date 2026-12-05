@@ -1,0 +1,315 @@
+"""
+═══════════════════════════════════════════════════════════════════
+ make_annotation.py · Genes + cytobands for the chromosome track
+═══════════════════════════════════════════════════════════════════
+
+ WHAT IT MAKES
+   The chromosome sub-plot under the recurrence plot shows a banded
+   ideogram when you look at a whole chromosome, and morphs into genes
+   as you zoom in. It reads two kinds of small files:
+
+     <out>/cytobands.json       every chromosome's bands (p36.33, q31.2, …)
+     <out>/genes/<chrom>.json   the genes on one chromosome, with the
+                                exons of ONE transcript per gene
+
+ FROM
+   • a GTF or GFF3 gene annotation, e.g. GENCODE:
+       gencode.v50.basic.annotation.gtf.gz      (GTF)
+       gencode.v50.basic.annotation.gff3.gz     (GFF3; both work)
+   • UCSC's cytoBand.txt.gz for the same assembly
+
+ RUN (from the repo root; plain python3, nothing to install)
+
+     python3 web/cn-portal/tools/make_annotation.py \\
+         --gtf data/annotation/GRCh38/gencode.v50.basic.annotation.gtf.gz \\
+         --cytobands data/annotation/GRCh38/cytoBand.hg38.txt.gz \\
+         --out web/cn-portal/data/annotation/GRCh38
+
+   The output folder is gitignored (it's derived from downloads).
+
+ GTF vs GFF3: same columns, different last column
+   Both are 9 tab-separated columns:
+     seqname  source  feature  start  end  score  strand  frame  attributes
+   Only the attributes are written differently:
+     GTF    gene_id "ENSG0001"; gene_name "TP53"; gene_type "protein_coding";
+     GFF3   ID=ENSG0001;gene_name=TP53;gene_type=protein_coding
+   GFF3 links features with ID / Parent (exon → transcript → gene);
+   GTF repeats gene_id and transcript_id on every line.
+
+ COORDINATES
+   GTF and GFF3 are ONE-based and CLOSED: "100 200" includes both ends.
+   The portal is zero-based half-open [start, end), like the engine, so
+   we subtract 1 from every start (same rule as cn_records.to_half_open).
+   UCSC cytoBand is already zero-based half-open: no change.
+
+ WHICH TRANSCRIPT?
+   A gene can have dozens of transcripts. The track draws one: the one
+   tagged "Ensembl_canonical" (GENCODE marks one per gene). Without
+   tags, the longest transcript.
+═══════════════════════════════════════════════════════════════════
+"""
+
+import argparse
+import gzip
+import json
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import unquote
+
+# ─────────────────────────────────────────────────────────────────
+#  Settings
+# ─────────────────────────────────────────────────────────────────
+# Only the main chromosomes (no alt contigs, patches or chrM)
+CHROMS = [f"chr{i}" for i in range(1, 23)] + ["chrX", "chrY"]
+
+# Gene types kept by default. Pseudogenes and small RNAs are left out:
+# there are tens of thousands and they'd bury the genes people look for.
+DEFAULT_TYPES = ["protein_coding", "lncRNA"]
+
+
+# ═════════════════════════════════════════════════════════════════
+#  1. Reading lines (gzipped or not)
+# ═════════════════════════════════════════════════════════════════
+def open_text(path):
+    path = Path(path)
+    if path.suffix == ".gz":
+        return gzip.open(path, "rt")
+    return open(path, "rt")
+
+
+def normalize_chrom(name):
+    """'1' → 'chr1', 'MT' → 'chrM', 'chr7' stays. Same idea as genome.normalize_chrom."""
+    return name if name.startswith("chr") else f"chr{name}"
+
+
+# ═════════════════════════════════════════════════════════════════
+#  2. The attributes column: GTF and GFF3 → one dict
+# ═════════════════════════════════════════════════════════════════
+def parse_gtf_attributes(text):
+    """gene_id "A"; tag "basic"; tag "Ensembl_canonical";
+         → {"gene_id": "A", "tag": ["basic", "Ensembl_canonical"]}
+    A key can repeat (tag), so every value is kept in a list; use first()."""
+    out = defaultdict(list)
+    for part in text.strip().split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        key, _, value = part.partition(" ")
+        out[key].append(value.strip().strip('"'))
+    return out
+
+
+def parse_gff3_attributes(text):
+    """ID=A;Parent=B;tag=basic,Ensembl_canonical
+         → {"ID": ["A"], "Parent": ["B"], "tag": ["basic", "Ensembl_canonical"]}
+    GFF3 escapes special characters (%3B = ';'), so values are unquoted."""
+    out = defaultdict(list)
+    for part in text.strip().split(";"):
+        if "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        out[key.strip()].extend(unquote(v) for v in value.split(","))
+    return out
+
+
+def first(attrs, *keys, default=None):
+    """The first value of the first key that's present."""
+    for key in keys:
+        if attrs.get(key):
+            return attrs[key][0]
+    return default
+
+
+def detect_format(path):
+    """'gff3' if the file says so (or the first attributes use key=value), else 'gtf'."""
+    with open_text(path) as handle:
+        for line in handle:
+            if line.startswith("##gff-version 3"):
+                return "gff3"
+            if line.startswith("#") or not line.strip():
+                continue
+            attributes = line.rstrip("\n").split("\t")[8]
+            return "gff3" if "=" in attributes.split(";")[0] else "gtf"
+    return "gtf"
+
+
+# ═════════════════════════════════════════════════════════════════
+#  3. Read genes, transcripts and exons
+# ═════════════════════════════════════════════════════════════════
+def read_annotation(path, keep_types):
+    """Returns (genes, transcripts, exons):
+
+      genes        gene_id → {chrom, start, end, strand, name, type}
+      transcripts  transcript_id → {gene_id, canonical: bool}
+      exons        transcript_id → [(start, end), ...]
+
+    All coordinates already zero-based half-open.
+    """
+    fmt = detect_format(path)
+    parse = parse_gff3_attributes if fmt == "gff3" else parse_gtf_attributes
+
+    genes, transcripts, exons = {}, {}, defaultdict(list)
+
+    with open_text(path) as handle:
+        for line in handle:
+            if line.startswith("#") or not line.strip():
+                continue
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 9:
+                continue
+            seqname, _, feature, start, end, _, strand, _, attr_text = cols
+            chrom = normalize_chrom(seqname)
+            if chrom not in CHROMS:
+                continue
+            attrs = parse(attr_text)
+
+            # one-based closed → zero-based half-open: start − 1, end unchanged
+            start0, end0 = int(start) - 1, int(end)
+
+            if feature == "gene":
+                gene_id = first(attrs, "gene_id", "ID")
+                gene_type = first(attrs, "gene_type", "gene_biotype", "biotype", default="")
+                if keep_types and gene_type not in keep_types:
+                    continue
+                genes[gene_id] = {
+                    "chrom": chrom, "start": start0, "end": end0, "strand": strand,
+                    "name": first(attrs, "gene_name", "Name", default=gene_id),
+                    "type": gene_type,
+                }
+
+            elif feature in ("transcript", "mRNA", "lnc_RNA", "ncRNA"):
+                transcript_id = first(attrs, "transcript_id", "ID")
+                transcripts[transcript_id] = {
+                    # GTF: gene_id on the line; GFF3: Parent points at the gene's ID
+                    "gene_id": first(attrs, "gene_id", "Parent"),
+                    "canonical": "Ensembl_canonical" in attrs.get("tag", []),
+                }
+
+            elif feature == "exon":
+                # GTF: transcript_id on the line; GFF3: Parent = the transcript's ID
+                for transcript_id in (attrs.get("transcript_id") or attrs.get("Parent") or []):
+                    exons[transcript_id].append((start0, end0))
+
+    return fmt, genes, transcripts, exons
+
+
+# ═════════════════════════════════════════════════════════════════
+#  4. One transcript per gene → columnar JSON per chromosome
+# ═════════════════════════════════════════════════════════════════
+def choose_transcripts(genes, transcripts, exons):
+    """gene_id → sorted exon list of its chosen transcript.
+
+    Canonical if tagged; otherwise the one whose exons cover the most bp."""
+    by_gene = defaultdict(list)
+    for transcript_id, t in transcripts.items():
+        if t["gene_id"] in genes and exons.get(transcript_id):
+            by_gene[t["gene_id"]].append(transcript_id)
+
+    chosen = {}
+    for gene_id, ids in by_gene.items():
+        canonical = [t for t in ids if transcripts[t]["canonical"]]
+        if canonical:
+            best = canonical[0]
+        else:
+            best = max(ids, key=lambda t: sum(e - s for s, e in exons[t]))
+        chosen[gene_id] = sorted(exons[best])
+    return chosen
+
+
+def genes_by_chrom(genes, chosen):
+    """chrom → { id, name, type, strand, start, end, exons } columns, sorted by start.
+
+    exons[i] is FLAT: [start0, end0, start1, end1, ...] (half as many brackets
+    in the file, and easy to walk two at a time in JavaScript)."""
+    rows = defaultdict(list)
+    for gene_id, g in genes.items():
+        rows[g["chrom"]].append((g["start"], g["end"], gene_id, g))
+
+    out = {}
+    for chrom in CHROMS:
+        cols = {"id": [], "name": [], "type": [], "strand": [], "start": [], "end": [], "exons": []}
+        for start, end, gene_id, g in sorted(rows.get(chrom, []), key=lambda r: (r[0], r[1], r[2])):
+            cols["id"].append(gene_id)
+            cols["name"].append(g["name"])
+            cols["type"].append(g["type"])
+            cols["strand"].append(g["strand"])
+            cols["start"].append(start)
+            cols["end"].append(end)
+            # a gene with no exons listed is drawn as one block
+            cols["exons"].append([p for exon in chosen.get(gene_id, [(start, end)]) for p in exon])
+        out[chrom] = cols
+    return out
+
+
+# ═════════════════════════════════════════════════════════════════
+#  5. Cytobands (UCSC cytoBand.txt: chrom, start, end, name, stain)
+# ═════════════════════════════════════════════════════════════════
+def read_cytobands(path):
+    """chrom → { start, end, name, stain } columns.
+
+    stain is the Giemsa staining: gneg (light), gpos25 … gpos100 (darker),
+    acen (centromere), gvar (variable), stalk (acrocentric stalks)."""
+    out = {}
+    with open_text(path) as handle:
+        for line in handle:
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 5:
+                continue
+            chrom = normalize_chrom(cols[0])
+            if chrom not in CHROMS:
+                continue
+            bands = out.setdefault(chrom, {"start": [], "end": [], "name": [], "stain": []})
+            bands["start"].append(int(cols[1]))       # already zero-based half-open
+            bands["end"].append(int(cols[2]))
+            bands["name"].append(cols[3])
+            bands["stain"].append(cols[4])
+    for bands in out.values():                       # make sure they're in order
+        order = sorted(range(len(bands["start"])), key=lambda i: bands["start"][i])
+        for key in bands:
+            bands[key] = [bands[key][i] for i in order]
+    return out
+
+
+# ═════════════════════════════════════════════════════════════════
+#  6. Main
+# ═════════════════════════════════════════════════════════════════
+def write_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, separators=(",", ":")))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Make the gene + cytoband files for the chromosome track.")
+    parser.add_argument("--gtf", required=True, help="GTF or GFF3 (optionally .gz)")
+    parser.add_argument("--cytobands", help="UCSC cytoBand.txt(.gz) for the same assembly")
+    parser.add_argument("--out", required=True, help="output folder, e.g. web/cn-portal/data/annotation/GRCh38")
+    parser.add_argument("--types", default=",".join(DEFAULT_TYPES),
+                        help="gene types to keep, comma-separated, or 'all' (default: protein_coding,lncRNA)")
+    args = parser.parse_args(argv)
+
+    out = Path(args.out)
+    keep = None if args.types == "all" else set(args.types.split(","))
+
+    fmt, genes, transcripts, exons = read_annotation(args.gtf, keep)
+    chosen = choose_transcripts(genes, transcripts, exons)
+    tables = genes_by_chrom(genes, chosen)
+    for chrom, cols in tables.items():
+        write_json(out / "genes" / f"{chrom}.json", cols)
+    print(f"{fmt.upper()}: {len(genes):,} genes ({', '.join(sorted(keep)) if keep else 'all types'}) "
+          f"→ {out / 'genes'}")
+
+    if args.cytobands:
+        bands = read_cytobands(args.cytobands)
+        write_json(out / "cytobands.json", bands)
+        print(f"cytobands: {sum(len(b['start']) for b in bands.values())} bands → {out / 'cytobands.json'}")
+
+    # Where it all came from, so the page can say so
+    write_json(out / "info.json", {
+        "genes_from": Path(args.gtf).name,
+        "cytobands_from": Path(args.cytobands).name if args.cytobands else None,
+        "types": sorted(keep) if keep else "all",
+    })
+
+
+if __name__ == "__main__":
+    main()

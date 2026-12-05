@@ -1,0 +1,13 @@
+##description: two genes, written by hand for the tests
+chr7	TEST	gene	101	500	.	+	.	gene_id "G1"; gene_type "protein_coding"; gene_name "ALPHA";
+chr7	TEST	transcript	101	500	.	+	.	gene_id "G1"; transcript_id "T1a"; gene_type "protein_coding"; gene_name "ALPHA"; tag "basic";
+chr7	TEST	exon	101	200	.	+	.	gene_id "G1"; transcript_id "T1a";
+chr7	TEST	exon	401	500	.	+	.	gene_id "G1"; transcript_id "T1a";
+chr7	TEST	transcript	151	450	.	+	.	gene_id "G1"; transcript_id "T1b"; tag "basic"; tag "Ensembl_canonical";
+chr7	TEST	exon	151	250	.	+	.	gene_id "G1"; transcript_id "T1b";
+chr7	TEST	exon	301	450	.	+	.	gene_id "G1"; transcript_id "T1b";
+chr7	TEST	gene	1001	1300	.	-	.	gene_id "G2"; gene_type "lncRNA"; gene_name "BETA";
+chr7	TEST	transcript	1001	1300	.	-	.	gene_id "G2"; transcript_id "T2";
+chr7	TEST	exon	1001	1300	.	-	.	gene_id "G2"; transcript_id "T2";
+chr7	TEST	gene	2001	2100	.	+	.	gene_id "G3"; gene_type "processed_pseudogene"; gene_name "GAMMA";
+chr7_KI270803v1_alt	TEST	gene	1	100	.	+	.	gene_id "G4"; gene_type "protein_coding"; gene_name "ALT";

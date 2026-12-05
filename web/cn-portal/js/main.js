@@ -7,14 +7,16 @@
 //    data.js             loading + looking things up (pure, tested)
 //    profile.js          one value per pixel (pure, tested)
 //    state.js            the store + the URL hash
-//    recurrence-plot.js  the D3 drawing, hover, click and zoom
+//    recurrence-plot.js  the D3 drawing, hover, click (select) and animation
+//    chrom-track.js      the chromosome sub-plot: ideogram → genes, drag to zoom
+//    track-layout.js     the track's maths (pure, tested)
 //    samples-panel.js    the samples behind a clicked peak (shares the x-axis)
 //    log2-panel.js       one sample's log2 bins + segments (shares the x-axis)
 //
 //  HOW A CHANGE FLOWS
 //
 //    user action ──► store.set({...}) ──► render(state)
-//    (click, zoom,        │                 ├─ plot.update()
+//    (click, brush,       │                 ├─ plot.update()
 //     dropdown, Back)     │                 ├─ headline, table, controls
 //                         └─► URL hash      └─ (nothing keeps its own copy)
 // ═════════════════════════════════════════════════════════════════
@@ -22,12 +24,13 @@
 import {
   manifestUrl, loadManifest, loadRecurrence, loadCalls,
   cohortMaxFraction, niceCeil, chromosomePeaks, findRow, membersAt,
-  loadSample, neighbourSample,
+  loadSample, neighbourSample, loadAnnotation,
 } from "./data.js";
 import { createStore, stateToHash, hashToState } from "./state.js";
 import { createRecurrencePlot } from "./recurrence-plot.js";
 import { createSamplesPanel } from "./samples-panel.js";
 import { createLog2Panel } from "./log2-panel.js";
+import { createChromTrack } from "./chrom-track.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -44,6 +47,8 @@ const el = {
   headline: document.querySelector("#headline"),
   hint: document.querySelector("#hint"),
   chart: document.querySelector("#chart"),
+  track: document.querySelector("#track"),
+  trackTooltip: document.querySelector("#track-tooltip"),
   tooltip: document.querySelector("#tooltip"),
   denominator: document.querySelector("#denominator"),
   tableBody: document.querySelector("#peaks tbody"),
@@ -55,6 +60,7 @@ const el = {
   evidenceHeader: document.querySelector("#evidence-header"),
   evidence: document.querySelector("#evidence"),
   evidenceTooltip: document.querySelector("#evidence-tooltip"),
+  annotationSource: document.querySelector("#annotation-source"),
 };
 
 const pct = (fraction) => `${Math.round(fraction * 100)}%`;
@@ -98,20 +104,23 @@ async function main() {
   });
   const log2Panel = createLog2Panel(el.evidence, el.evidenceTooltip);
 
+  // The chromosome track is where zooming happens: drag a range (push:
+  // a Back step, animated) or drag the overview box (replace: follows
+  // your hand, no animation)
+  const track = createChromTrack(el.track, el.trackTooltip, {
+    onWindow: (domain, how) => store.set({ domain }, how),
+  });
+
   const plot = createRecurrencePlot(el.chart, el.tooltip, {
     onChooseChrom: (chrom) => openChrom(chrom),
-    onZoom: (domain) => store.set({ domain }, "replace"),
     onSelect: (selection) => store.set({ selection }),
-    // every frame the plot draws, both panels below follow the same x-axis
+    // every frame the plot draws, everything below follows the same x-axis
     onFrame: (frame) => {
+      track.drawWindow(frame);
       samplesPanel.drawWindow(frame);
       log2Panel.drawWindow(frame);
     },
   });
-
-  // Scrolling / dragging over either panel zooms the plot too
-  plot.addZoomTarget(samplesPanel.overlay);
-  plot.addZoomTarget(log2Panel.overlay);
 
   // Opening (or leaving) a chromosome clears the selection and the sample
   function openChrom(chrom) {
@@ -155,7 +164,7 @@ async function main() {
 
   // ── 2f. Store → URL ────────────────────────────────────────────
   //   "push"    adds a Back-button step (opening a chromosome, caller)
-  //   "replace" just updates the address (every tiny zoom step)
+  //   "replace" just updates the address (dragging the overview box)
   store.subscribe((state, _previous, how) => {
     const url = location.pathname + location.search + stateToHash(state);
     if (how === "push") history.pushState(null, "", url);
@@ -172,8 +181,8 @@ async function main() {
   //   wheel doesn't queue up dozens of redraws.
   //
   //   Should the change ANIMATE?
-  //     yes  opening a chromosome, Back/Forward, Reset zoom, new caller
-  //     no   scroll-zoom and drag-pan ("replace": they follow your hand),
+  //     yes  opening a chromosome, a brushed range, Back/Forward, Reset zoom, new caller
+  //     no   dragging the overview box ("replace": it follows your hand),
   //          window resizes, and the very first draw
   let frame = null;
   let animateNext = false;
@@ -204,11 +213,55 @@ async function main() {
       yMax: niceCeil(cohortMaxFraction(recurrence, caller.n_profiled)),
     };
 
+    renderTrack(state);                  // before the plot, so its first frame lands on the track
     plot.update(state, data, { animate });
     renderControls(state);
     renderText(state, caller, data);
     await renderSamples(state, caller, data);
     await renderEvidence(state, caller);
+  }
+
+
+  // ─────────────────────────────────────────────────────────────
+  //  2g'. The chromosome track
+  //
+  //   setData right away with what we have (so the track appears with
+  //   the plot's very first frame), then again once the bands and genes
+  //   have loaded. Files are cached, so revisits are instant.
+  // ─────────────────────────────────────────────────────────────
+  let shownTrackKey = null;
+
+  function renderTrack(state) {
+    if (!state.chrom) {
+      shownTrackKey = null;
+      track.setData(null);
+      return;
+    }
+    const pos = state.selection?.pos ?? null;
+    const key = `${state.chrom}|${pos}|${el.track.clientWidth}`;
+    if (key === shownTrackKey) return;
+    shownTrackKey = key;
+
+    const chromInfo = manifest.chromosomes.find((c) => c.chrom === state.chrom);
+    const loaded = annotationFor.get(state.chrom);
+    track.setData({ chromInfo, pos, ...(loaded ?? { bands: null, genes: null, genesMissing: false }) });
+    if (loaded) return;
+
+    loadAnnotation(manifest, state.chrom).then((annotation) => {
+      const entry = { bands: annotation.bands, genes: annotation.genes, genesMissing: !annotation.genes };
+      annotationFor.set(state.chrom, entry);
+      if (shownTrackKey === key) track.setData({ chromInfo, pos, ...entry });
+      renderSource(annotation.info);
+    }).catch((error) => console.error(error));
+  }
+  const annotationFor = new Map();       // chrom → { bands, genes, genesMissing }
+
+  // Say where the genes and bands came from (under the page)
+  function renderSource(info) {
+    el.annotationSource.textContent = info
+      ? `Genes: ${info.genes_from} (${Array.isArray(info.types) ? info.types.join(", ") : "all types"})` +
+        (info.cytobands_from ? ` · bands: ${info.cytobands_from}` : "") + "."
+      : "";
   }
 
 
@@ -368,7 +421,7 @@ async function main() {
     el.reset.hidden = state.chrom === null;
     el.hint.textContent = state.chrom === null
       ? "Hover for exact values. Click a chromosome to open it."
-      : "Click a gain or loss to list its samples, then a sample to see its evidence. Scroll or pinch to zoom, drag to pan. Esc steps back.";
+      : "Click a gain or loss to list its samples, then a sample to see its evidence. Drag across the chromosome under the plot to zoom; drag its small box to move. Esc steps back.";
   }
 
   function renderText(state, caller, data) {

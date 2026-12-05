@@ -31,3 +31,6 @@ dist/
 
 # ── Demo per-sample log2 bins: big, regenerate with make_demo.py ─
 web/cn-portal/data/demo/samples/
+
+# ── Genes + cytobands for the track: made by tools/make_annotation.py ─
+web/cn-portal/data/annotation/

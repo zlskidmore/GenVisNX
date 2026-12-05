@@ -1,0 +1,12 @@
+##gff-version 3
+chr7	TEST	gene	101	500	.	+	.	ID=G1;gene_type=protein_coding;gene_name=ALPHA
+chr7	TEST	transcript	101	500	.	+	.	ID=T1a;Parent=G1;tag=basic
+chr7	TEST	exon	101	200	.	+	.	ID=e1;Parent=T1a
+chr7	TEST	exon	401	500	.	+	.	ID=e2;Parent=T1a
+chr7	TEST	transcript	151	450	.	+	.	ID=T1b;Parent=G1;tag=basic,Ensembl_canonical
+chr7	TEST	exon	151	250	.	+	.	ID=e3;Parent=T1b
+chr7	TEST	exon	301	450	.	+	.	ID=e4;Parent=T1b
+chr7	TEST	gene	1001	1300	.	-	.	ID=G2;gene_type=lncRNA;gene_name=BETA
+chr7	TEST	transcript	1001	1300	.	-	.	ID=T2;Parent=G2
+chr7	TEST	exon	1001	1300	.	-	.	ID=e5;Parent=T2
+chr7	TEST	gene	2001	2100	.	+	.	ID=G3;gene_type=processed_pseudogene;gene_name=GAMMA

@@ -25,9 +25,9 @@
 //      d3.interpolateNumber  y-limit, and the blend between two callers
 //      d3.easeCubicInOut     starts slow, speeds up, settles gently
 //
-//    Direct manipulation (scroll-zoom, drag-pan) is NOT animated. It
-//    follows your hand immediately. Only jumps animate: opening a
-//    chromosome, Back, Reset zoom, switching caller.
+//    Dragging the window box on the track's overview is NOT animated: it
+//    follows your hand. Jumps animate: opening a chromosome, dragging a
+//    range on the track (zoom in), Back, Reset zoom, switching caller.
 //
 //  WHAT'S DRAWN (back to front)
 //      1. alternating chromosome bands    (fade out inside one chromosome)
@@ -38,11 +38,12 @@
 //      6. the selection: outline of the chosen step + a marker line
 //      7. hover line + an invisible rectangle that catches the mouse
 //
-//  CLICK vs DRAG (chromosome view)
-//    A click (pointer moves < 3 px) SELECTS: "who has a gain/loss exactly
-//    here?" Above zero asks about gains, below about losses. A drag PANS.
-//    They never get confused, because d3.zoom swallows the click that
-//    ends a drag.
+//  CLICK HERE, ZOOM BELOW (chromosome view)
+//    A click SELECTS: "who has a gain/loss exactly here?" Above zero asks
+//    about gains, below about losses. Zooming is done on the chromosome
+//    track under the plot (chrom-track.js): drag across it. Keeping the
+//    two on different panels means a click never has to be told apart
+//    from a drag.
 //
 //  THE Y-AXIS NEVER RESCALES WHEN YOU ZOOM
 //    Its limit is the cohort-wide maximum for the current caller. A 5% peak
@@ -60,7 +61,6 @@ import { reduceToPixels } from "./profile.js";
 // ─────────────────────────────────────────────────────────────────
 const MARGIN = { top: 20, right: 16, bottom: 40, left: 52 };
 const HEIGHT = 360;
-const MIN_WINDOW_BP = 20_000;     // the furthest you can zoom in
 const LABEL_GAP_PX = 18;          // spacing between chromosome labels
 
 // Animation timing (milliseconds)
@@ -88,7 +88,6 @@ const PLURAL = { gain: "gains", loss: "losses" };
 //  callbacks  how the plot asks the page to change the state (it never
 //             changes it itself):
 //               onChooseChrom(chrom)        a chromosome was clicked (genome view)
-//               onZoom(domain)              the window was zoomed / panned
 //               onSelect({pos, direction})  a gain or loss was clicked (null = clear)
 //               onFrame({ x })              every redraw, so linked panels can
 //                                           follow the same x-axis frame by frame
@@ -127,12 +126,6 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
   let size = null;               // { width, left, right, top, bottom }
   let animating = false;
 
-  // clickDistance(3): moving less than 3 px still counts as a click
-  const zoom = d3.zoom().clickDistance(3).on("zoom", onZoomEvent);
-
-  // Other panels (e.g. the samples panel) whose scroll/drag should zoom
-  // and pan THIS axis too. See addZoomTarget() at the bottom.
-  const zoomTargets = [];
 
 
   // ═══════════════════════════════════════════════════════════════
@@ -208,7 +201,6 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
     target = next;
     animating = true;
     hideHover();
-    for (const target of [overlay, ...zoomTargets]) target.on(".zoom", null);   // no zooming mid-flight
 
     // ── 4a. The path between the two windows ─────────────────────
     //   interpolateZoom works on [centre x, centre y, width]. We only
@@ -579,7 +571,7 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
       ${line("loss", loss)}
       ${pixelBp > 50_000
         ? `<div class="hint">This pixel spans ${mb(pixelBp)} Mb; showing its highest values.
-           ${page.state.chrom === null ? "Click to open the chromosome." : "Scroll to zoom in."}</div>`
+           ${page.state.chrom === null ? "Click to open the chromosome." : "Drag on the chromosome below to zoom in."}</div>`
         : ""}
       ${page.state.chrom !== null
         ? `<div class="hint">Click above the line for gains, below for losses, to list the samples.</div>`
@@ -637,77 +629,18 @@ export function createRecurrencePlot(container, tooltip, callbacks) {
 
 
   // ─────────────────────────────────────────────────────────────
-  //  9. Interaction layer + zoom/pan (chromosome view only)
+  //  9. Interaction layer: hover + click (no zoom here; see chrom-track.js)
   // ─────────────────────────────────────────────────────────────
-  let applyingState = false;     // true while WE move the zoom (not the user)
-  let baseX = null;              // x-scale for the whole focus chromosome
-  let focusInfo = null;
-
   function setUpInteraction() {
     const { left, right, top, bottom } = size;
-    const inGenome = page.state.chrom === null;
-
     overlay
       .attr("x", left).attr("y", top)
       .attr("width", right - left).attr("height", bottom - top)
-      .classed("clickable", inGenome)
-      .classed("pannable", !inGenome)
+      .classed("clickable", true)
       .on("pointermove", onPointerMove)
       .on("pointerleave", onPointerLeave)
       .on("click", onClick);
-
-    const targets = [overlay, ...zoomTargets];
-    if (inGenome) {
-      for (const target of targets) target.on(".zoom", null);   // switch zoom off
-      return;
-    }
-
-    // Zoom level 1 = the whole chromosome, in genome coordinates
-    focusInfo = page.data.manifest.chromosomes.find((c) => c.chrom === page.state.chrom);
-    baseX = d3.scaleLinear([focusInfo.offset, focusInfo.offset + focusInfo.length], [left, right]);
-
-    zoom
-      .scaleExtent([1, focusInfo.length / MIN_WINDOW_BP])   // whole chromosome → 20 kb
-      // x-range of every target is the same; y doesn't matter (we only use x)
-      .extent([[left, 0], [right, HEIGHT]])
-      .translateExtent([[left, -Infinity], [right, Infinity]])   // can't pan off the ends
-      .filter((event) => !event.button && event.type !== "dblclick");
-    for (const target of targets) target.call(zoom);
-
-    // Make d3.zoom's idea of the transform match the window on screen,
-    // so the next scroll continues from the right place.
-    //   A transform maps x → x·k + tx. For the window [d0, d1):
-    //     k  = whole chromosome / window
-    //     tx = left − k · baseX(d0)
-    const [d0, d1] = shown.domain;
-    const k = focusInfo.length / (d1 - d0);
-    const transform = d3.zoomIdentity.translate(left - k * baseX(d0), 0).scale(k);
-
-    applyingState = true;
-    for (const target of targets) target.call(zoom.transform, transform);
-    applyingState = false;
   }
 
-  function onZoomEvent(event) {
-    if (applyingState || animating || page.state.chrom === null) return;
-
-    // New window = the base scale, stretched and shifted by the transform,
-    // then back to chromosome coordinates for the state
-    const [g0, g1] = event.transform.rescaleX(baseX).domain();
-    const d0 = Math.max(0, Math.round(g0 - focusInfo.offset));
-    const d1 = Math.min(focusInfo.length, Math.round(g1 - focusInfo.offset));
-    callbacks.onZoom([d0, d1]);
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  //  10. Linked panels
-  //      addZoomTarget(selection): scrolling / dragging on that element
-  //      zooms and pans this plot's axis (and so every linked panel).
-  // ─────────────────────────────────────────────────────────────
-  function addZoomTarget(selection) {
-    zoomTargets.push(selection);
-    if (page) setUpInteraction();
-  }
-
-  return { update, addZoomTarget };
+  return { update };
 }

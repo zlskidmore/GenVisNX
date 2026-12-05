@@ -80,6 +80,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `web/cn-portal-genome` | [docs/branches/02-cn-portal-genome.md](docs/branches/02-cn-portal-genome.md) | ready for review (built on `cn/records`) |
 | `web/cn-portal-select` | [docs/branches/03-cn-portal-select.md](docs/branches/03-cn-portal-select.md) | ready for review (built on the one above) |
 | `web/cn-portal-sample` | [docs/branches/04-cn-portal-sample.md](docs/branches/04-cn-portal-sample.md) | ready for review (built on the one above) |
+| `web/cn-portal-overview` | [docs/branches/05-cn-portal-overview.md](docs/branches/05-cn-portal-overview.md) | ready for review (built on the one above) |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

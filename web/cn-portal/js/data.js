@@ -333,3 +333,45 @@ export function neighbourSample(members, current, step) {
   const j = Math.min(members.length - 1, Math.max(0, i + step));
   return members[j].sample_id;
 }
+
+
+
+// ═════════════════════════════════════════════════════════════════
+//  8. Annotation for the chromosome track: cytobands + genes
+// ═════════════════════════════════════════════════════════════════
+//
+//  manifest.annotation is a folder (relative to the manifest) made by
+//  tools/make_annotation.py:
+//
+//    cytobands.json        { chr7: { start, end, name, stain }, ... }
+//    genes/<chrom>.json    { id, name, type, strand, start, end, exons }
+//    info.json             { genes_from, cytobands_from, types }
+//
+//  All optional: a missing file gives null, and the track draws a plain
+//  chromosome (no bands) or says that genes aren't available.
+// ─────────────────────────────────────────────────────────────────
+const annotationCache = new Map();
+
+function fetchOptionalJson(url) {
+  return fetch(url).then((r) => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
+    return r.json();
+  });
+}
+
+function annotationFile(manifest, path) {
+  if (!manifest.annotation) return Promise.resolve(null);
+  const url = new URL(path, new URL(manifest.annotation, manifest.baseUrl));
+  if (!annotationCache.has(url.href)) annotationCache.set(url.href, fetchOptionalJson(url));
+  return annotationCache.get(url.href);
+}
+
+export async function loadAnnotation(manifest, chrom) {
+  const [cytobands, genes, info] = await Promise.all([
+    annotationFile(manifest, "cytobands.json"),
+    annotationFile(manifest, `genes/${chrom}.json`),
+    annotationFile(manifest, "info.json"),
+  ]);
+  return { bands: cytobands?.[chrom] ?? null, genes, info };
+}

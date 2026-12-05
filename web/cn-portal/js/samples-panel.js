@@ -23,8 +23,8 @@
 //  LINKED TO THE PLOT
 //    • x-axis: the plot calls drawWindow({ x }) on EVERY frame it draws
 //      (zooming, panning, animating), so the two can never drift apart.
-//    • zoom: main.js registers this panel's overlay with the plot
-//      (plot.addZoomTarget), so scrolling or dragging here zooms both.
+//    • zoom: done on the chromosome track (chrom-track.js); this panel
+//      just follows.
 //
 //  CLICK A ROW
 //    → that sample's log2 evidence opens below (log2-panel.js). The
@@ -66,7 +66,7 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
   const gRows = svg.append("g").attr("class", "rows");
   const pin = svg.append("line").attr("class", "pin");
   const hoverRow = svg.append("rect").attr("class", "hover-row").style("display", "none");
-  const overlay = svg.append("rect").attr("class", "overlay pannable pickable");
+  const overlay = svg.append("rect").attr("class", "overlay pickable");
 
   let data = null;        // { chromInfo, calls, members, direction, pos }
   let x = null;           // the plot's current x-scale (genome bp → px)

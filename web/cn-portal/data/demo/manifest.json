@@ -125,6 +125,7 @@
    "offset": 3031042417
   }
  ],
+ "annotation": "../annotation/GRCh38/",
  "callers": [
   {
    "id": "cnvkit",

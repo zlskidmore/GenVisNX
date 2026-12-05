@@ -15,6 +15,7 @@ import {
 } from "../js/data.js";
 import { reduceToPixels } from "../js/profile.js";
 import { stateToHash, hashToState } from "../js/state.js";
+import { geneness, visibleGenes, packGenes, clampWindow, MIN_WINDOW_BP } from "../js/track-layout.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -238,3 +239,51 @@ test("demo evidence: 7q loss samples all have a negative segment there",
       assert.ok(level < 0, `${m.sample_id}: segment ${level} at ${pos} should be a loss`);
     }
   });
+
+
+// ═════════════════════════════════════════════════════════════════
+//  The chromosome track (web/cn-portal-overview): track-layout.js
+// ═════════════════════════════════════════════════════════════════
+
+test("geneness: 0 for wide windows, 1 for narrow, rising in between", () => {
+  assert.equal(geneness(159e6), 0);           // a whole chromosome: ideogram
+  assert.equal(geneness(30e6), 0);
+  assert.equal(geneness(8e6), 1);
+  assert.equal(geneness(1e6), 1);             // genes
+  const a = geneness(20e6), b = geneness(12e6);
+  assert.ok(0 < a && a < b && b < 1);         // rises as the window narrows
+  // log scale: halfway in log terms is exactly halfway through the morph
+  assert.ok(Math.abs(geneness(Math.sqrt(30e6 * 8e6)) - 0.5) < 1e-9);
+});
+
+test("visibleGenes: anything overlapping the window, incl. long genes from the left", () => {
+  const genes = { start: [0, 100, 250, 400], end: [1000, 150, 300, 500] };
+  assert.deepEqual(visibleGenes(genes, 200, 420), [0, 2, 3]);   // gene 0 spans the whole window
+  assert.deepEqual(visibleGenes(genes, 150, 250), [0]);          // half-open: 150 and 250 touch only
+  assert.deepEqual(visibleGenes(null, 0, 10), []);
+});
+
+test("packGenes: no overlaps in a row; coding genes win when rows run out", () => {
+  const items = [
+    { key: "A", x0: 0, x1: 50, priority: 1 },
+    { key: "B", x0: 20, x1: 80, priority: 2 },     // overlaps A
+    { key: "C", x0: 100, x1: 120, priority: 1 },   // fits next to either
+  ];
+  const two = packGenes(items, 2);
+  assert.equal(two.hidden, 0);
+  assert.equal(two.rows.get("B"), 0);              // higher priority placed first, top row
+  assert.equal(two.rows.get("A"), 1);
+  assert.equal(two.rows.get("C"), 0);
+
+  const one = packGenes(items, 1);
+  assert.equal(one.hidden, 1);
+  assert.ok(!one.rows.has("A"));                   // the lncRNA-like one is left out
+  assert.equal(packGenes([{ key: "x", x0: 0, x1: 10, priority: 0 }, { key: "y", x0: 13, x1: 20, priority: 0 }], 1).hidden, 1); // within the gap
+});
+
+test("clampWindow: inside the chromosome, never narrower than the minimum", () => {
+  assert.deepEqual(clampWindow([500, 100], 1e6), [0, MIN_WINDOW_BP]);           // reversed + too small
+  assert.deepEqual(clampWindow([-5e5, 2e6], 1e6), [0, 1e6]);                    // clipped to the ends
+  assert.deepEqual(clampWindow([5e5, 5e5 + 10], 1e6), [490005, 510005]);       // widened around the centre
+  assert.deepEqual(clampWindow([995000, 999000], 1e6), [980000, 1e6]);          // …but not past the end
+});
