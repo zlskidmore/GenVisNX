@@ -7,7 +7,8 @@
 //
 //    chr7  (▓░▓▓░[▓▓░▓]▓░░▓▓░▓)    OVERVIEW: the whole chromosome, always.
 //                ↑ the window you're looking at. Drag the box to move
-//                  it, drag its edges to resize it, or drag a new box.
+//                  it, drag its edges to resize it, or drag a new box;
+//                  the plot zooms when you let go.
 //
 //    (▓▓▓░░░▓▓▓▓▓░░░░▓▓▓▓▓)        DETAIL: the same window as the plot.
 //     q31.1   q31.2   q31.3        Drag across it to zoom into that range.
@@ -26,9 +27,8 @@
 //  morph plays out frame by frame, with no extra animation code here.
 //
 //  ZOOMING IS ONLY HERE
-//    The plot above keeps CLICK for "which samples have this gain/loss?".
-//    So: click on the plot to ask, drag on this track to zoom.
-//    d3.brushX does the dragging. When you let go we tell the page the
+//    Drag on either row of this track to zoom. d3.brushX does the
+//    dragging; nothing moves but the grey box until you let go. Then we tell the page the
 //    new window (onWindow); the page animates the plot there, and every
 //    frame comes back here through drawWindow().
 //
@@ -134,21 +134,14 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
 
   // ── 2b. Overview: the box IS the current window ─────────────────
   //   We keep it in sync with the plot (drawWindow → placeOverviewBox).
-  //   While you drag it, the plot follows live ("replace": no Back step
-  //   per pixel, and no animation, so it tracks your hand).
+  //   Like the detail row, nothing happens WHILE you drag: only the box
+  //   moves. When you let go, the plot animates to the box's exact bounds.
   const overviewBrush = d3.brushX()
     .on("start", (event) => { if (event.sourceEvent) ovDragging = true; })
-    .on("brush", onOverviewBrush)
     .on("end", onOverviewEnd);
 
   function overviewScale() {
     return d3.scaleLinear([0, data.chromInfo.length], [size.left, size.right]);
-  }
-
-  function onOverviewBrush(event) {
-    if (!event.sourceEvent || !event.selection) return;
-    const ox = overviewScale();
-    onWindow(clampWindow(event.selection.map(ox.invert), data.chromInfo.length), "replace");
   }
 
   function onOverviewEnd(event) {
@@ -165,7 +158,7 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
       onWindow(clampWindow([centre - half, centre + half], data.chromInfo.length, d1 - d0), "push");
       return;
     }
-    onWindow(clampWindow(event.selection.map(ox.invert), data.chromInfo.length), "replace");
+    onWindow(clampWindow(event.selection.map(ox.invert), data.chromInfo.length), "push");
   }
 
   // Hover over the detail row (the brush's own rectangle gets the events)

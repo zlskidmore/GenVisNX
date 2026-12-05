@@ -104,9 +104,8 @@ async function main() {
   });
   const log2Panel = createLog2Panel(el.evidence, el.evidenceTooltip);
 
-  // The chromosome track is where zooming happens: drag a range (push:
-  // a Back step, animated) or drag the overview box (replace: follows
-  // your hand, no animation)
+  // The chromosome track is where zooming happens: drag a range on either
+  // row and, when you let go, the plot animates there (a Back step each)
   const track = createChromTrack(el.track, el.trackTooltip, {
     onWindow: (domain, how) => store.set({ domain }, how),
   });
@@ -162,7 +161,7 @@ async function main() {
 
   // ── 2f. Store → URL ────────────────────────────────────────────
   //   "push"    adds a Back-button step (opening a chromosome, caller)
-  //   "replace" just updates the address (dragging the overview box)
+  //   "replace" just updates the address (↑/↓ through samples)
   store.subscribe((state, _previous, how) => {
     const url = location.pathname + location.search + stateToHash(state);
     if (how === "push") history.pushState(null, "", url);
@@ -180,33 +179,24 @@ async function main() {
   //
   //   Should the change ANIMATE?
   //     yes  opening a chromosome, a brushed range, Back/Forward, Reset zoom, new caller
-  //     no   dragging the overview box ("replace": it follows your hand),
-  //          window resizes, and the very first draw
-  //
-  //   We also pass on whether EVERY change since the last draw was a
-  //   "replace" (dragging the overview box). The samples list waits for
-  //   those to settle; anything else redraws it straight away.
+  //     no   window resizes, and the very first draw
   let frame = null;
   let animateNext = false;
-  let onlyReplaces = true;
   const scheduleRender = (_state, _previous, how) => {
     if (how === "push" || how === "none") animateNext = true;
-    if (how !== "replace") onlyReplaces = false;
     if (frame === null) {
       frame = requestAnimationFrame(() => {
         frame = null;
         const animate = animateNext;
-        const how = onlyReplaces ? "replace" : "jump";
         animateNext = false;
-        onlyReplaces = true;
-        render({ animate, how });
+        render({ animate });
       });
     }
   };
   store.subscribe(scheduleRender);
   new ResizeObserver(() => scheduleRender()).observe(el.chart);
 
-  async function render({ animate = false, how = "none" } = {}) {
+  async function render({ animate = false } = {}) {
     const state = store.get();
     const caller = manifest.callers.find((c) => c.id === state.caller);
     const recurrence = await loadRecurrence(manifest, state.caller);
@@ -223,7 +213,7 @@ async function main() {
     plot.update(state, data, { animate });
     renderControls(state);
     renderText(state, caller, data);
-    await renderSamples(state, caller, data, how);
+    await renderSamples(state, caller, data);
     await renderEvidence(state, caller);
   }
 
@@ -273,31 +263,18 @@ async function main() {
   // ─────────────────────────────────────────────────────────────
   //  2h. The samples with calls in the visible window
   //
-  //   The list is recomputed when the WINDOW changes. Two kinds:
-  //     • a jump (drag a range on the track, Reset zoom): straight away,
-  //       so the rows slide while the plot animates to the same window;
-  //     • dragging the overview box (many tiny "replace" steps): once
-  //       you pause for SETTLE_MS, so rows don't reshuffle every pixel.
+  //   The list is recomputed when the WINDOW changes (you let go of a
+  //   drag on the track, Reset zoom, Back). That happens at the START of
+  //   the plot's animation, so the rows slide while the plot zooms.
   //
   //   A sanity check, as before, but for a window: the plot's highest
   //   step in the window counts samples covering ONE position, so it can
   //   never be more than the samples with a call ANYWHERE in the window.
   // ─────────────────────────────────────────────────────────────
-  const SETTLE_MS = 150;
   let shownSamplesKey = null;
   let shownMembers = [];          // the list on screen (for ↑ / ↓)
-  let settleTimer = null;
 
-  function renderSamples(state, caller, data, how) {
-    clearTimeout(settleTimer);
-    if (how === "replace") {
-      settleTimer = setTimeout(() => drawSamples(store.get(), caller, data), SETTLE_MS);
-      return;
-    }
-    return drawSamples(state, caller, data);
-  }
-
-  async function drawSamples(state, caller, data) {
+  async function renderSamples(state, caller, data) {
     if (!state.chrom) {
       shownSamplesKey = null;
       shownMembers = [];

@@ -24,8 +24,8 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
   each row shows where that sample's segments start and end.
 - **Drag across 140–141 Mb on the track.** The plot zooms, the rows rescale with it, and
   the list narrows to the samples with calls there.
-- **Drag the overview box.** The bars move with your hand, and the list updates once
-  you pause.
+- **Drag the overview box** (or drag a new range on it). Nothing moves until you let
+  go; then the plot animates to the box's exact bounds and the list updates.
 - **Both / Losses / Gains** filters the list (it's in the URL as `show=loss`).
 - Clicking a row still opens that sample's log2 evidence; ↑/↓ still move through the
   list, and Esc closes it.
@@ -37,7 +37,7 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 | # | File | What to look for |
 |---|------|------------------|
 | 1 | `web/cn-portal/js/data.js` | ⭐ `membersInWindow`: overlap with a half-open window, losses before gains |
-| 2 | `web/cn-portal/js/main.js` §2h | When the list is recomputed (jumps now, overview drags after `SETTLE_MS`), and the count check |
+| 2 | `web/cn-portal/js/main.js` §2h | When the list is recomputed (when the window changes), and the count check |
 | 3 | `web/cn-portal/js/samples-panel.js` | Rows can now hold both directions; no pin |
 | 4 | `web/cn-portal/js/recurrence-plot.js` §8 | Click only opens a chromosome; the selection drawing is gone |
 | 5 | `web/cn-portal/js/state.js` | `selection` replaced by `show: "both" \| "gain" \| "loss"` |
@@ -64,9 +64,9 @@ list.
 numbers must be *equal*. The demo-wide test now checks that for both functions, at both
 ends of every recurrence step (over 10,000 checks per caller).
 
-**Debouncing.** Dragging the overview box changes the window many times a second.
-Rebuilding the list on every step would make rows jump about. Instead we wait until
-there's been no change for 150 ms (`SETTLE_MS`). Every other change redraws at once.
+**Zoom on release.** Both rows of the track use `d3.brushX` and act only on its
+`"end"` event, when you let go. While you drag, only the grey box moves, so the zoom
+lands on exactly the bounds you drew.
 
 ---
 
@@ -74,14 +74,12 @@ there's been no change for 150 ms (`SETTLE_MS`). Every other change redraws at o
 
 1. A loss call is `[100, 200)`. Is it listed for the window `[200, 300)`? For `[199, 300)`?
 2. Why can "with a loss" be larger than "at most N at one position", but never smaller?
-3. Why does dragging a range on the track update the list straight away, but dragging
-   the overview box waits?
+3. Why does the track use the brush's `"end"` event and not its `"brush"` event?
 
 ---
 
 ## 5. Small exercises
 
-- **Easy:** change `SETTLE_MS` to 0 and to 500 and drag the overview box. Which feels better?
 - **Medium:** show the selected direction only in the plot too (fade the other area when
   `show` is `loss` or `gain`).
 - **Stretch:** sort rows by segment length instead of start, with a toggle.
