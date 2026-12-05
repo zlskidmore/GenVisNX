@@ -155,13 +155,24 @@ async function cohortSamples(vcfSamples, cohortText) {
 // ─────────────────────────────────────────────────────────────────
 let loaded = null;                                    // { name, vcf } once loaded
 
-async function render() {
+//  animate: true when the COHORT or the gene count changed (a URL
+//  change), so the plot moves to the new picture. A first drawing or
+//  a resize just draws: there's nothing to move from.
+//
+//  Two quick clicks can overlap (the cohort is resolved asynchronously),
+//  so each render takes a ticket; a render whose ticket is stale stops
+//  before drawing, as the home page does.
+let latestRender = 0;
+
+async function render({ animate = false } = {}) {
   if (!loaded) return;
+  const ticket = ++latestRender;
   const nGenes = genesFromHash();
   el.genes.value = String(nGenes);
 
   // ── a. the cohort ──────────────────────────────────────────────
   const { samples, view } = await cohortSamples(loaded.vcf.samples, cohortTextFromHash(location.hash));
+  if (ticket !== latestRender) return;                // a newer URL took over
   nav.setCohort(view?.tidyText ?? "");
   renderBanner(view, samples.length);
   renderStrip(view);
@@ -169,11 +180,9 @@ async function render() {
   // ── b. the numbers, then the picture ───────────────────────────
   const op = buildOncoprint(samples, loaded.vcf.mutations, nGenes);
   renderText(op);
-  if (op.samples.length === 0) {
-    el.chart.querySelector("svg")?.replaceChildren();
-    return;
-  }
-  plot.draw(op);
+  //  An empty cohort still draws (every column leaves), so the plot
+  //  can grow back from nothing when the cohort widens again.
+  plot.draw(op, { animate });
 }
 
 // ── A cohort change from this page: keep the rules, swap the fields ─
@@ -284,7 +293,7 @@ el.genes.addEventListener("change", () => setHash({ genes: Number(el.genes.value
 el.file.addEventListener("change", () => {
   if (el.file.files[0]) load(loadFromFile(el.file.files[0]));
 });
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => render({ animate: true }));
 
 // redraw when the page changes width (the plot fills the column)
 let lastWidth = 0;

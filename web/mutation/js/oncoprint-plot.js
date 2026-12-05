@@ -1,5 +1,5 @@
 // ═════════════════════════════════════════════════════════════════
-//  oncoprint-plot.js · Drawing the oncoprint with D3 (SVG)
+//  oncoprint-plot.js · Drawing the oncoprint with D3 (SVG), animated
 // ═════════════════════════════════════════════════════════════════
 //
 //  Three panels that share axes:
@@ -18,11 +18,55 @@
 //  • both bar charts are STACKED by class, in legend order
 //
 //  USE IT
-//      const plot = createOncoprint(container, { onHover });
-//      plot.draw(oncoprint)          the object from buildOncoprint()
+//      const plot = createOncoprint(container);
+//      plot.draw(oncoprint)                      first drawing, a resize: no animation
+//      plot.draw(oncoprint, { animate: true })   a new cohort: everything MOVES there
 //
 //  Colours: CSS classes .mut-missense etc. → var(--mut-1)… (index.html),
 //  so dark mode needs no JavaScript.
+//
+// ─────────────────────────────────────────────────────────────────
+//  HOW THE ANIMATION WORKS
+// ─────────────────────────────────────────────────────────────────
+//
+//  1. KEYED JOINS: D3 remembers which element is which sample.
+//
+//       .data(op.samples, (s) => s)          ← the key: the sample ID
+//
+//     Next time draw() runs, D3 matches the new list against the
+//     elements already on screen BY KEY and splits them three ways
+//     (like merge(old, new, all = TRUE) in R, then asking which side
+//     each row came from):
+//
+//       enter    in the new data only   → new elements, faded in
+//       update   in both                → existing elements, MOVED
+//       exit     in the old data only   → faded out, then removed
+//
+//     Without a key, D3 would match by position: element 1 = sample 1,
+//     whoever that is now, and every column would just repaint.
+//
+//  2. STAGES: a cohort change moves almost everything at once, which
+//     reads as noise. So it happens in three steps:
+//
+//       time →  0        EXIT        EXIT+ROWS               end
+//               ├─ 1 ────┼─ 2 ───────┼─ 3 ─────────────────────┤
+//               │ leaving │ gene rows │ columns slide into their │
+//               │ samples │ reorder;  │ new order, one after the │
+//               │ fade    │ right bars│ other (the CASCADE); top │
+//               │         │ rescale   │ bars grow to new heights │
+//
+//     Each column starts a little after the one to its left:
+//         delay = start of stage 3 + (column index × stagger)
+//
+//  3. NAMED TRANSITIONS: an element can move in y (stage 2) and in x
+//     (stage 3) without one cancelling the other, because each has its
+//     own name: .transition("rows") and .transition("cols").
+//
+//  4. INTERRUPTIONS: a click mid-animation stops every transition where
+//     it is, and the new one starts from there. No jumps.
+//
+//  5. REDUCED MOTION: if the computer asks for less motion (a system
+//     setting), every change is instant.
 // ═════════════════════════════════════════════════════════════════
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
@@ -31,7 +75,7 @@ import { cellKey } from "./oncoprint-data.js";
 
 
 // ─────────────────────────────────────────────────────────────────
-//  1. Layout (pixels)
+//  1. Layout (pixels) and timing (milliseconds)
 // ─────────────────────────────────────────────────────────────────
 const LAYOUT = {
   labelW: 110,        // left: "42%  TP53"
@@ -44,20 +88,31 @@ const LAYOUT = {
   minColForLabels: 11 // columns this wide or wider get sample names
 };
 
+const TIME = {
+  exit: 220,          // stage 1: leaving samples / genes fade
+  rows: 380,          // stage 2: gene rows move
+  cols: 480,          // stage 3: one column's slide…
+  spread: 520,        // …and the cascade: first column to last column starts
+};
+
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 
 // ─────────────────────────────────────────────────────────────────
-//  2. Stacking: { missense: 3, nonsense: 1 } → [[class, from, to], …]
+//  2. Stacking: { missense: 3, nonsense: 1 } → [{ classId, from, to }, …]
 // ─────────────────────────────────────────────────────────────────
 //
 //  Like cumsum() in R: each class starts where the previous ended.
 //  Classes go in legend order, so a colour is always in the same place.
+//  `owner` (the sample or gene) travels with each piece, so a piece
+//  knows which column's delay to use.
 // ─────────────────────────────────────────────────────────────────
-function stack(byClass) {
+function stack(byClass, owner) {
   const pieces = [];
   let from = 0;
   for (const c of CLASSES) {
     const n = byClass[c.id] ?? 0;
-    if (n > 0) pieces.push({ classId: c.id, from, to: from + n });
+    if (n > 0) pieces.push({ owner, classId: c.id, from, to: from + n });
     from += n;
   }
   return pieces;
@@ -81,45 +136,76 @@ export function createOncoprint(container) {
   tooltip.hidden = true;
   container.append(tooltip);
 
-  const svg = d3.select(container).append("svg").attr("class", "oncoprint");
-
   function showTooltip(event, html) {
     tooltip.innerHTML = html;
     tooltip.hidden = false;
     // keep it inside the container: flip to the left near the right edge
     const box = container.getBoundingClientRect();
-    const x = event.clientX - box.left;
-    const y = event.clientY - box.top;
-    const flip = x > box.width - 260;
-    tooltip.style.left = `${flip ? x - tooltip.offsetWidth - 14 : x + 14}px`;
-    tooltip.style.top = `${y + 14}px`;
+    const px = event.clientX - box.left;
+    const py = event.clientY - box.top;
+    const flip = px > box.width - 260;
+    tooltip.style.left = `${flip ? px - tooltip.offsetWidth - 14 : px + 14}px`;
+    tooltip.style.top = `${py + 14}px`;
   }
   function hideTooltip() { tooltip.hidden = true; }
 
+  // ── b. the SVG and its layers, made ONCE ─────────────────────
+  //    Elements now live from one draw to the next (that's what lets
+  //    them move), so each kind of mark gets a permanent layer.
+  //    Order = paint order: later layers draw on top.
+  const svg = d3.select(container).append("svg").attr("class", "oncoprint");
+  const layer = (name) => svg.append("g").attr("class", name);
+
+  const topGrid = layer("grid");
+  const topAxis = layer("axis");
+  const topBars = layer("top-bars");
+  const rowBands = layer("row-bands");
+  const cellLayer = layer("cells");
+  const dotLayer = layer("multi-hits");
+  const labelLayer = layer("gene-labels");
+  const rightGrid = layer("grid");
+  const rightAxis = layer("axis");
+  const rightBars = layer("right-bars");
+  const belowLayer = layer("axis below");
+  const titles = layer("titles");
+  const hitLayer = layer("hits");                   // invisible hover targets
+  const hl = layer("highlight").attr("pointer-events", "none");
+
+  const topTitle = titles.append("text").attr("class", "panel-title")
+    .attr("text-anchor", "end").attr("dominant-baseline", "middle").text("Mutations");
+  const rightTitle = titles.append("text").attr("class", "panel-title").text("Mutations per gene");
+  const colBox = hl.append("rect").attr("hidden", true);
+  const rowBox = hl.append("rect").attr("hidden", true);
+
 
   // ═══════════════════════════════════════════════════════════════
-  //  draw(): everything, from scratch (cheap: a few thousand rects)
+  //  draw(): join the new oncoprint onto what's on screen
   // ═══════════════════════════════════════════════════════════════
-  function draw(op) {
-    svg.selectAll("*").remove();
-    hideTooltip();                       // a tooltip from the last drawing would be stale
+  function draw(op, { animate = false } = {}) {
+    const motion = animate && !reducedMotion();
     const L = LAYOUT;
     const nSamples = op.samples.length;
     const nGenes = op.genes.length;
 
-    // ── b. sizes ─────────────────────────────────────────────────
+    // ── c. stop whatever was still moving, drop what was leaving ──
+    //    interrupt() freezes a transition where it is; the new ones
+    //    below start from there. Elements that were fading out are
+    //    removed outright (their fade would never finish now).
+    svg.selectAll("*").interrupt("fade").interrupt("rows").interrupt("cols");
+    svg.selectAll(".exiting").remove();
+    hideTooltip();
+
+    // ── d. sizes ─────────────────────────────────────────────────
     const width = container.clientWidth;
     const gridW = Math.max(120, width - L.labelW - L.gap - L.rightW - L.rightPad);
     const colW = gridW / Math.max(1, nSamples);
     const showSampleNames = colW >= L.minColForLabels;
     const gridTop = L.topH + L.gap;
     const gridH = nGenes * L.rowH;
-    const bottomH = showSampleNames ? 60 : L.bottomH;
-    const height = gridTop + gridH + bottomH;
-    svg.attr("width", width).attr("height", height)
-       .attr("viewBox", `0 0 ${width} ${height}`);
+    const height = gridTop + gridH + (showSampleNames ? 60 : L.bottomH);
+    svg.attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`);
 
-    // ── c. scales ────────────────────────────────────────────────
+    // ── e. scales ────────────────────────────────────────────────
     //    band scales for samples and genes (like factor levels: each
     //    gets a slot), linear scales for the two bar charts.
     const x = d3.scaleBand().domain(op.samples).range([L.labelW, L.labelW + gridW]);
@@ -136,37 +222,234 @@ export function createOncoprint(container) {
     const cellGap = colW >= 4 ? 1 : 0;
     const cellW = Math.max(0.5, colW - cellGap);
     const cellH = L.rowH - 2;
+    const barH = L.rowH - 6;
+
+    // ── f. timing: when each stage starts, and each column's delay ─
+    const start = { rows: TIME.exit, cols: TIME.exit + TIME.rows };
+    const column = new Map(op.samples.map((s, i) => [s, i]));
+    const stagger = nSamples > 1 ? TIME.spread / (nSamples - 1) : 0;
+    const colDelay = (sample) => start.cols + (column.get(sample) ?? 0) * stagger;
+
+    // ── g. three helpers that make "animate or not" one switch ────
+    //    move()    a transition when animating, else the selection
+    //              itself (same .attr/.style API, applied at once)
+    //    hidden()  a new element's starting opacity
+    //    leave()   fade out, then remove (or remove at once)
+    const move = (sel, name, delay, duration) => (motion
+      ? sel.transition(name).delay(delay).duration(duration).ease(d3.easeCubicInOut)
+      : sel);
+    const hidden = motion ? 0 : 1;
+    const leave = (exit) => {
+      exit.classed("exiting", true);
+      if (motion) exit.transition("fade").duration(TIME.exit).style("opacity", 0).remove();
+      else exit.remove();
+    };
 
 
     // ─────────────────────────────────────────────────────────────
-    //  d. TOP: mutations per sample (stacked)
+    //  h. TOP: mutations per sample (stacked), one <g> per sample
     // ─────────────────────────────────────────────────────────────
-    const top = svg.append("g").attr("class", "top-bars");
-
-    // recessive gridlines + axis on the left
-    top.append("g").attr("class", "grid")
-      .selectAll("line").data(yTop.ticks(3)).join("line")
-      .attr("x1", L.labelW).attr("x2", L.labelW + gridW)
-      .attr("y1", (d) => yTop(d)).attr("y2", (d) => yTop(d));
-    top.append("g").attr("class", "axis")
-      .attr("transform", `translate(${L.labelW - 4},0)`)
-      .call(d3.axisLeft(yTop).ticks(3).tickSize(0).tickFormat(d3.format("d")))
-      .call((g) => g.select(".domain").remove());
-    top.append("text").attr("class", "panel-title")
-      .attr("x", L.labelW - 30).attr("y", L.topH / 2)
-      .attr("text-anchor", "end").attr("dominant-baseline", "middle")
-      .text("Mutations");
-
-    top.append("g").selectAll("g").data(op.samples).join("g")
+    //    The column's <g> carries x (stage 3, cascading); its rects
+    //    carry the heights (also stage 3, so a bar grows as it lands).
+    const columns = topBars.selectAll("g.col")
+      .data(op.samples, (s) => s)
+      .join(
+        (enter) => enter.append("g").attr("class", "col")
+          .attr("transform", (s) => `translate(${x(s)},0)`)
+          .style("opacity", hidden),
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    move(columns, "cols", colDelay, TIME.cols)
       .attr("transform", (s) => `translate(${x(s)},0)`)
-      .selectAll("rect").data((s) => stack(op.perSample.get(s).byClass)).join("rect")
-      .attr("class", (p) => `mut-${p.classId}`)
-      .attr("x", 0).attr("width", cellW)
+      .style("opacity", 1);
+
+    const segments = columns.selectAll("rect")
+      .data((s) => stack(op.perSample.get(s).byClass, s), (p) => p.classId)
+      .join(
+        (enter) => enter.append("rect")
+          .attr("class", (p) => `mut-${p.classId}`)
+          .attr("y", yTop(0)).attr("height", 0),          // grows up from the baseline
+        (update) => update,
+        (exit) => {                                       // a class this sample no longer has
+          exit.classed("exiting", true);
+          move(exit, "cols", (p) => colDelay(p.owner), TIME.cols)
+            .attr("y", yTop(0)).attr("height", 0).remove();
+        },
+      );
+    move(segments, "cols", (p) => colDelay(p.owner), TIME.cols)
+      .attr("width", cellW)
       .attr("y", (p) => yTop(p.to))
       .attr("height", (p) => Math.max(0, yTop(p.from) - yTop(p.to) - (cellGap ? 0.5 : 0)));
 
-    // hover target: the whole column height, wider than the bar itself
-    top.append("g").selectAll("rect").data(op.samples).join("rect")
+    // the axis and gridlines rescale in stage 2, ahead of the bars
+    topGrid.selectAll("line").data(yTop.ticks(3)).join("line")
+      .attr("x1", L.labelW).attr("x2", L.labelW + gridW)
+      .attr("y1", (d) => yTop(d)).attr("y2", (d) => yTop(d));
+    move(topAxis.attr("transform", `translate(${L.labelW - 4},0)`), "rows", start.rows, TIME.rows)
+      .call(d3.axisLeft(yTop).ticks(3).tickSize(0).tickFormat(d3.format("d")));
+    topTitle.attr("x", L.labelW - 30).attr("y", L.topH / 2);
+
+
+    // ─────────────────────────────────────────────────────────────
+    //  i. GRID: row bands, cells, multi-hit dots
+    // ─────────────────────────────────────────────────────────────
+    //    Rows (bands, and every cell's y) move in stage 2.
+    //    Cells' x moves in stage 3 with their column.
+    const bands = rowBands.selectAll("rect")
+      .data(op.genes, (g) => g.gene)
+      .join(
+        (enter) => enter.append("rect").attr("class", "row-band")
+          .attr("y", (g) => y(g.gene) + 1).style("opacity", hidden),
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    bands.attr("x", L.labelW).attr("height", cellH);
+    move(bands, "rows", start.rows, TIME.rows)
+      .attr("y", (g) => y(g.gene) + 1)
+      .attr("width", gridW)
+      .style("opacity", 1);
+
+    const cellData = [...op.cells.values()];
+    const cells = cellLayer.selectAll("rect")
+      .data(cellData, (c) => cellKey(c.sample, c.gene))
+      .join(
+        (enter) => enter.append("rect")
+          .attr("x", (c) => x(c.sample)).attr("y", (c) => y(c.gene) + 1)
+          .attr("width", cellW).attr("height", cellH)
+          .style("opacity", hidden),
+        (update) => update,
+        (exit) => leave(exit),
+      )
+      .attr("class", (c) => `mut-${c.classId}`);
+    move(cells, "rows", start.rows, TIME.rows).attr("y", (c) => y(c.gene) + 1);
+    move(cells, "cols", (c) => colDelay(c.sample), TIME.cols)
+      .attr("x", (c) => x(c.sample))
+      .attr("width", cellW)
+      .style("opacity", 1);
+
+    // multi-hit: a dot in the middle of the cell (only if there's room)
+    const dotR = Math.min(2.5, cellW / 3);
+    const dots = dotLayer.selectAll("circle")
+      .data(colW >= 4 ? cellData.filter((c) => c.mutations.length > 1) : [],
+            (c) => cellKey(c.sample, c.gene))
+      .join(
+        (enter) => enter.append("circle").attr("class", "multi-hit")
+          .attr("cx", (c) => x(c.sample) + cellW / 2).attr("cy", (c) => y(c.gene) + L.rowH / 2)
+          .attr("r", dotR).style("opacity", hidden),
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    move(dots, "rows", start.rows, TIME.rows).attr("cy", (c) => y(c.gene) + L.rowH / 2);
+    move(dots, "cols", (c) => colDelay(c.sample), TIME.cols)
+      .attr("cx", (c) => x(c.sample) + cellW / 2)
+      .attr("r", dotR)
+      .style("opacity", 1);
+
+
+    // ─────────────────────────────────────────────────────────────
+    //  j. Gene labels: "42%  TP53", moving with their rows
+    // ─────────────────────────────────────────────────────────────
+    const labelRows = labelLayer.selectAll("g.label")
+      .data(op.genes, (g) => g.gene)
+      .join(
+        (enter) => {
+          const g = enter.append("g").attr("class", "label")
+            .attr("transform", (d) => `translate(0,${y(d.gene) + L.rowH / 2})`)
+            .style("opacity", hidden);
+          g.append("text").attr("class", "pct").attr("x", 4).attr("dominant-baseline", "middle");
+          g.append("text").attr("class", "gene").attr("text-anchor", "end").attr("dominant-baseline", "middle")
+            .text((d) => d.gene);
+          return g;
+        },
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    labelRows.select("text.gene").attr("x", L.labelW - 6);
+    labelRows.select("text.pct").text((g) => `${Math.round((100 * g.nSamples) / Math.max(1, nSamples))}%`);
+    move(labelRows, "rows", start.rows, TIME.rows)
+      .attr("transform", (g) => `translate(0,${y(g.gene) + L.rowH / 2})`)
+      .style("opacity", 1);
+
+
+    // ─────────────────────────────────────────────────────────────
+    //  k. RIGHT: mutations per gene (stacked), moving with their rows
+    // ─────────────────────────────────────────────────────────────
+    const geneBars = rightBars.selectAll("g.bar")
+      .data(op.genes, (g) => g.gene)
+      .join(
+        (enter) => enter.append("g").attr("class", "bar")
+          .attr("transform", (g) => `translate(0,${y(g.gene) + 3})`)
+          .style("opacity", hidden),
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    move(geneBars, "rows", start.rows, TIME.rows)
+      .attr("transform", (g) => `translate(0,${y(g.gene) + 3})`)
+      .style("opacity", 1);
+
+    const pieces = geneBars.selectAll("rect")
+      .data((g) => stack(g.byClass, g.gene), (p) => p.classId)
+      .join(
+        (enter) => enter.append("rect")
+          .attr("class", (p) => `mut-${p.classId}`)
+          .attr("x", rightX0).attr("width", 0).attr("height", barH),
+        (update) => update,
+        (exit) => {
+          exit.classed("exiting", true);
+          move(exit, "rows", start.rows, TIME.rows).attr("width", 0).remove();
+        },
+      );
+    move(pieces, "rows", start.rows, TIME.rows)
+      .attr("x", (p) => xRight(p.from))
+      .attr("width", (p) => Math.max(0, xRight(p.to) - xRight(p.from) - 1))
+      .attr("height", barH);
+
+    rightGrid.selectAll("line").data(xRight.ticks(3)).join("line")
+      .attr("x1", (d) => xRight(d)).attr("x2", (d) => xRight(d))
+      .attr("y1", gridTop).attr("y2", gridTop + gridH);
+    move(rightAxis.attr("transform", `translate(0,${gridTop + gridH + 2})`), "rows", start.rows, TIME.rows)
+      .call(d3.axisBottom(xRight).ticks(3).tickSize(0).tickFormat(d3.format("d")));
+    rightTitle.attr("x", rightX0).attr("y", gridTop - 6);
+
+
+    // ─────────────────────────────────────────────────────────────
+    //  l. Below the grid: sample names (moving with their columns),
+    //     or a caption if the columns are too narrow for names
+    // ─────────────────────────────────────────────────────────────
+    const nameY = gridTop + gridH + 6;
+    const names = belowLayer.selectAll("text.sample")
+      .data(showSampleNames ? op.samples : [], (s) => s)
+      .join(
+        (enter) => enter.append("text").attr("class", "sample")
+          .attr("text-anchor", "end").attr("dominant-baseline", "middle")
+          .attr("transform", (s) => `translate(${x(s) + colW / 2},${nameY}) rotate(-90)`)
+          .style("opacity", hidden)
+          .text((s) => s),
+        (update) => update,
+        (exit) => leave(exit),
+      );
+    move(names, "cols", colDelay, TIME.cols)
+      .attr("transform", (s) => `translate(${x(s) + colW / 2},${nameY}) rotate(-90)`)
+      .style("opacity", 1);
+
+    belowLayer.selectAll("text.caption")
+      .data(showSampleNames ? [] : [nSamples])
+      .join("text").attr("class", "caption")
+      .attr("x", L.labelW).attr("y", gridTop + gridH + 16)
+      .text((n) => `${n} samples, sorted by the genes above (hover for names) →`);
+
+
+    // ─────────────────────────────────────────────────────────────
+    //  m. Hover: invisible targets, rebuilt every draw
+    // ─────────────────────────────────────────────────────────────
+    //    These never animate (they're invisible), so the simplest
+    //    thing is to throw them away and make them again for the
+    //    new layout.
+    hitLayer.selectAll("*").remove();
+
+    // ── the top bars: one target per column, the full panel height ─
+    hitLayer.append("g").selectAll("rect").data(op.samples).join("rect")
       .attr("class", "hit")
       .attr("x", (s) => x(s)).attr("width", colW)
       .attr("y", 0).attr("height", L.topH)
@@ -178,51 +461,9 @@ export function createOncoprint(container) {
       })
       .on("pointerleave", () => { highlight(null, null); hideTooltip(); });
 
-
-    // ─────────────────────────────────────────────────────────────
-    //  e. GRID: one row per gene, one column per sample
-    // ─────────────────────────────────────────────────────────────
-    const grid = svg.append("g").attr("class", "cells");
-
-    // each row's background: a light band, so "no mutation" is visible
-    grid.append("g").selectAll("rect").data(op.genes).join("rect")
-      .attr("class", "row-band")
-      .attr("x", L.labelW).attr("width", gridW)
-      .attr("y", (g) => y(g.gene) + 1).attr("height", cellH);
-
-    // the mutations
-    const cells = [...op.cells.values()];
-    grid.append("g").selectAll("rect").data(cells).join("rect")
-      .attr("class", (c) => `mut-${c.classId}`)
-      .attr("x", (c) => x(c.sample)).attr("width", cellW)
-      .attr("y", (c) => y(c.gene) + 1).attr("height", cellH);
-
-    // multi-hit: a dot in the middle of the cell (only if there's room)
-    if (colW >= 4) {
-      grid.append("g").selectAll("circle").data(cells.filter((c) => c.mutations.length > 1)).join("circle")
-        .attr("class", "multi-hit")
-        .attr("cx", (c) => x(c.sample) + cellW / 2)
-        .attr("cy", (c) => y(c.gene) + L.rowH / 2)
-        .attr("r", Math.min(2.5, cellW / 3));
-    }
-
-    // ── gene labels: "42%  TP53" ─────────────────────────────────
-    const labels = svg.append("g").attr("class", "gene-labels");
-    labels.selectAll("text.gene").data(op.genes).join("text")
-      .attr("class", "gene")
-      .attr("x", L.labelW - 6).attr("y", (g) => y(g.gene) + L.rowH / 2)
-      .attr("text-anchor", "end").attr("dominant-baseline", "middle")
-      .text((g) => g.gene);
-    labels.selectAll("text.pct").data(op.genes).join("text")
-      .attr("class", "pct")
-      .attr("x", 4).attr("y", (g) => y(g.gene) + L.rowH / 2)
-      .attr("dominant-baseline", "middle")
-      .text((g) => `${Math.round((100 * g.nSamples) / nSamples)}%`);
-
-    // ── hover over the grid: ONE invisible rect; the pointer's
-    //    position picks the sample and gene (cheaper than a target
-    //    per cell, and empty cells answer too) ────────────────────
-    svg.append("rect").attr("class", "hit")
+    // ── the grid: ONE target; the pointer's position picks the cell
+    //    (cheaper than a target per cell, and empty cells answer too)
+    hitLayer.append("rect").attr("class", "hit")
       .attr("x", L.labelW).attr("y", gridTop).attr("width", gridW).attr("height", gridH)
       .on("pointermove", (event) => {
         const [px, py] = d3.pointer(event);
@@ -241,32 +482,8 @@ export function createOncoprint(container) {
       })
       .on("pointerleave", () => { highlight(null, null); hideTooltip(); });
 
-
-    // ─────────────────────────────────────────────────────────────
-    //  f. RIGHT: mutations per gene (stacked)
-    // ─────────────────────────────────────────────────────────────
-    const right = svg.append("g").attr("class", "right-bars");
-    right.append("g").attr("class", "grid")
-      .selectAll("line").data(xRight.ticks(3)).join("line")
-      .attr("x1", (d) => xRight(d)).attr("x2", (d) => xRight(d))
-      .attr("y1", gridTop).attr("y2", gridTop + gridH);
-    right.append("g").attr("class", "axis")
-      .attr("transform", `translate(0,${gridTop + gridH + 2})`)
-      .call(d3.axisBottom(xRight).ticks(3).tickSize(0).tickFormat(d3.format("d")))
-      .call((g) => g.select(".domain").remove());
-    right.append("text").attr("class", "panel-title")
-      .attr("x", rightX0).attr("y", gridTop - 6)
-      .text("Mutations per gene");
-
-    right.append("g").selectAll("g").data(op.genes).join("g")
-      .attr("transform", (g) => `translate(0,${y(g.gene) + 3})`)
-      .selectAll("rect").data((g) => stack(g.byClass)).join("rect")
-      .attr("class", (p) => `mut-${p.classId}`)
-      .attr("x", (p) => xRight(p.from))
-      .attr("width", (p) => Math.max(0, xRight(p.to) - xRight(p.from) - 1))
-      .attr("height", L.rowH - 6);
-
-    right.append("g").selectAll("rect").data(op.genes).join("rect")
+    // ── the right bars: one target per gene row ──────────────────
+    hitLayer.append("g").selectAll("rect").data(op.genes).join("rect")
       .attr("class", "hit")
       .attr("x", rightX0).attr("width", L.rightW)
       .attr("y", (g) => y(g.gene)).attr("height", L.rowH)
@@ -281,28 +498,10 @@ export function createOncoprint(container) {
 
 
     // ─────────────────────────────────────────────────────────────
-    //  g. Below the grid: sample names, or a caption if too narrow
+    //  n. The hover highlight: an outline round the column and/or row
     // ─────────────────────────────────────────────────────────────
-    const below = svg.append("g").attr("class", "axis");
-    if (showSampleNames) {
-      below.selectAll("text").data(op.samples).join("text")
-        .attr("transform", (s) => `translate(${x(s) + colW / 2},${gridTop + gridH + 6}) rotate(-90)`)
-        .attr("text-anchor", "end").attr("dominant-baseline", "middle")
-        .text((s) => s);
-    } else {
-      below.append("text")
-        .attr("x", L.labelW).attr("y", gridTop + gridH + 16)
-        .text(`${nSamples} samples, sorted by the genes above (hover for names) →`);
-    }
-
-
-    // ─────────────────────────────────────────────────────────────
-    //  h. The hover highlight: an outline round the column and/or row
-    // ─────────────────────────────────────────────────────────────
-    const hl = svg.append("g").attr("class", "highlight").attr("pointer-events", "none");
-    const colBox = hl.append("rect").attr("y", 0).attr("height", gridTop + gridH).attr("hidden", true);
-    const rowBox = hl.append("rect").attr("x", 0).attr("height", L.rowH)
-      .attr("width", rightX0 + L.rightW).attr("hidden", true);
+    colBox.attr("y", 0).attr("height", gridTop + gridH).attr("hidden", true);
+    rowBox.attr("x", 0).attr("height", L.rowH).attr("width", rightX0 + L.rightW).attr("hidden", true);
 
     function highlight(sample, gene) {
       colBox.attr("hidden", sample ? null : true);
