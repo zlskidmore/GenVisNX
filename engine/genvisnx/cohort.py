@@ -15,9 +15,11 @@
        cohort.csv ─────────────┐
        (who the samples are)   │
                                ├──► join ──► cohort.json
-       cn manifest.tsv ────────┘             one row per sample:
-       (what CN did per sample)              identity + attributes
-                                             + "cn:cnvkit" status …
+       cn manifest.tsv ────────┤             one row per sample:
+       (what CN did per sample)│             identity + attributes
+                               │             + "cn:cnvkit" status …
+       mut-manifest.tsv ───────┘             + "mut:vep" status …
+       (who is in the VEP VCF)
 
  THE SAMPLE SHEET (one row per sample; .csv, or .tsv/.txt for tabs)
 
@@ -65,7 +67,7 @@
 
  COMMAND LINE
    uv run genvisnx-cohort cohort.csv --module cn=manifest.tsv \\
-       --name "My cohort" -o out/cohort.json
+       --module mut=mut-manifest.tsv --name "My cohort" -o out/cohort.json
 ═══════════════════════════════════════════════════════════════════
 """
 
@@ -84,10 +86,13 @@ from genvisnx.cn_records import read_tsv_as_text
 # ─────────────────────────────────────────────────────────────────
 #
 #   A module is one page of the app. `href` is where it lives, relative
-#   to the home page (web/index.html). Only "cn" exists for now; a new
-#   module adds one entry here and one reader for its manifest.
+#   to the home page (web/index.html). A new module adds one entry here
+#   and one branch in build_cohort() (§3) for its manifest.
+#
+#   The ORDER here is the order of the sidebar and the home page's tiles.
 MODULES = {
-    "cn": {"label": "Copy number", "href": "cn-portal/"},
+    "cn":  {"label": "Copy number", "href": "cn-portal/"},
+    "mut": {"label": "Mutations",   "href": "mutation/"},
 }
 
 # Nicer display names for callers we know. Unknown ones show their id.
@@ -95,6 +100,7 @@ CALLER_LABELS = {
     "cnvkit": "CNVkit",
     "dragen": "DRAGEN",
     "generic": "Generic table",
+    "vep": "VEP VCF",
 }
 
 # The two columns every sample sheet must have
@@ -236,7 +242,8 @@ def attribute_columns(table: pl.DataFrame) -> list[str]:
 #  2. Attach one module's status to every sample
 # ═════════════════════════════════════════════════════════════════
 #
-#   The CN manifest has one row per (caller, sample):
+#   Every module's manifest has the same shape (the CN one adds `sex`):
+#   one row per (caller, sample):
 #
 #       caller  sample_id  status
 #       cnvkit  S001       profiled
@@ -257,9 +264,16 @@ def coverage_column(module_id: str, caller: str) -> str:
 
 
 def join_cn_module(sheet: pl.DataFrame, manifest: pl.DataFrame, source: str = "CN manifest") -> pl.DataFrame:
-    """Add one "cn:<caller>" status column per caller to the sample sheet.
+    """The copy-number module's columns ("cn:<caller>"). See join_module()."""
+    return join_module(sheet, manifest, "cn", source)
 
-    `manifest` is the output of read_manifest() (CN_SAMPLES_SCHEMA).
+
+def join_module(sheet: pl.DataFrame, manifest: pl.DataFrame, module_id: str,
+                source: str = "manifest") -> pl.DataFrame:
+    """Add one "<module>:<caller>" status column per caller to the sample sheet.
+
+    `manifest` is the output of read_manifest() (CN_SAMPLES_SCHEMA):
+    caller, sample_id, status and sex (sex may be all null).
     Raises if the manifest has samples the sheet doesn't, or if the
     two files disagree about a sample's sex.
     """
@@ -290,7 +304,7 @@ def join_cn_module(sheet: pl.DataFrame, manifest: pl.DataFrame, source: str = "C
     for caller in sorted(manifest["caller"].unique().to_list()):
         status = manifest.filter(pl.col("caller") == caller).select(
             "sample_id",
-            pl.col("status").alias(coverage_column("cn", caller)),
+            pl.col("status").alias(coverage_column(module_id, caller)),
         )
         wide = wide.join(status, on="sample_id", how="left")
 
@@ -311,18 +325,24 @@ def module_callers(cohort: pl.DataFrame, module_id: str) -> list[str]:
 def build_cohort(sheet_path: str | Path, modules: dict[str, str | Path]) -> pl.DataFrame:
     """Read the sheet and join every module's manifest onto it.
 
-    modules = {"cn": "path/to/manifest.tsv"}
+    modules = {"cn": "path/to/manifest.tsv", "mut": "path/to/mut-manifest.tsv"}
+
+    Every module's manifest is read the same way (sample_id, caller,
+    status, and an optional sex column); only the column prefix differs.
     """
     sheet = read_sample_sheet(sheet_path)
     cohort = sheet
 
     for module_id, manifest_path in modules.items():
-        # ── one reader per module type; only CN for now ──────────
-        if module_id == "cn":
-            manifest = read_manifest(manifest_path)
-            cohort = join_cn_module(cohort, manifest, source=Path(manifest_path).name)
-        else:
+        # ── the module must be one the app has a page for ─────────
+        if module_id not in MODULES:
             raise ValueError(f"unknown module {module_id!r}; known modules: {sorted(MODULES)}")
+
+        # ── same manifest format for every module (see §2) ───────
+        #    cn:  which samples each CN caller profiled
+        #    mut: which samples are in the VEP-annotated VCF
+        manifest = read_manifest(manifest_path)
+        cohort = join_module(cohort, manifest, module_id, source=Path(manifest_path).name)
 
     return cohort
 

@@ -9,7 +9,8 @@
 > - **top bars:** mutations per sample. **Right bars:** mutations per gene. Both are
 >   stacked by class.
 >
-> It follows the cohort from the home page (`#cohort=…`) like the CN page does.
+> It is in the **sidebar** and has a **tile on the home page**, and it follows the cohort
+> (`#cohort=…`) like the CN page does.
 > Built on `web/cn-selection`. The VCF is parsed **in the browser**, so no engine step is
 > needed yet, and the engine's stage-1 exercises (yours to write) are untouched.
 
@@ -24,10 +25,16 @@ python3 -m http.server 8000 --directory web
 ```
 
 The middle command writes the synthetic demo VCF (`web/data/demo/mutations.vep.vcf`, about
-1 MB). It isn't committed because `.gitignore` keeps every `*.vcf` out of git, which is the
-right rule for patient data. Run it once after switching to the branch.
+1 MB) and its manifest (`mut-manifest.tsv`). The VCF isn't committed because `.gitignore`
+keeps every `*.vcf` out of git, which is the right rule for patient data. Run it once after
+switching to the branch.
 
-Open http://localhost:8000/mutation/ (Cmd-Shift-R if it looks stale).
+Open http://localhost:8000/ (Cmd-Shift-R if it looks stale).
+
+- **The home page** has a new **Mutations** tile: 160 of 500 samples, VEP VCF 160 profiled ·
+  6 failed · 334 not run. The filter cards have a **Mutations data** section, so "only
+  sequenced samples" is one click.
+- **Mutations** in the sidebar opens the page.
 
 - **Read the headline**: *TP53* is mutated in 63 of 160 samples (39%).
 - **Look at the sort**: TP53's samples form one block on the left. Inside it, KRAS's block
@@ -57,7 +64,8 @@ node --test web/mutation/test/
 
 | # | File | What to look for |
 |---|---|---|
-| 1 | `web/mutation/demo/make_demo.py` | The planted story (`DRIVERS`). The table in §2 explains why a deletion's CSQ Allele is `-` |
+| 1 | `web/mutation/demo/make_demo.py` | The planted story (`DRIVERS`). The table in §2 explains why a deletion's CSQ Allele is `-`. §5 writes the manifest |
+| 1b | `engine/genvisnx/cohort.py` | How a module gets into the sidebar: one line in `MODULES`, and `join_module()` (was `join_cn_module`, now shared) |
 | 2 | `web/mutation/js/consequence.js` | ~40 SO terms → 6 classes, and the severity order that breaks ties |
 | 3 | `web/mutation/js/vcf.js` | **The core.** Four gotchas, one section each (§2, §4, §5, §6) |
 | 4 | `web/mutation/js/oncoprint-data.js` | The three `by =` summaries (data.table analogies in the header) and the sort in §5 |
@@ -89,6 +97,12 @@ bars fall from left to right inside each block.
 
 **Multi-hit cells.** When a sample has 2+ mutations in one gene, the cell takes the most
 severe class's colour and gets a dot. The tooltip lists every mutation.
+
+**How a module joins the app.** The sidebar and the home tiles are drawn from
+`cohort.json`, never from a hard-coded list. A module gets in with a **manifest**, the same
+three columns for every module (`sample_id caller status`). The engine joins it onto the
+sample sheet as a `mut:vep` column. It is `dcast()` then `merge()`, exactly as for CN.
+`test_demo_cohort_json_is_up_to_date` fails if anyone forgets to rebuild.
 
 **Colour.** The six classes use the app's validated categorical order, and dark mode has its
 own steps. A class keeps its colour whatever is on screen. Four of the light-mode colours
@@ -124,10 +138,9 @@ are below 3:1 contrast on white, so the legend and tooltips always name the clas
 
 ## 6. Known limitations (on purpose, for a first look)
 
-- **Not in the sidebar yet.** The sidebar lists modules from `cohort.json`, which the engine
-  writes. Registering "mut" means a mutation manifest and a few lines in
-  `engine/genvisnx/cohort.py` (`MODULES`). That needs `uv` to rebuild and test, so it is
-  left for the next branch. For now, open `/mutation/` directly.
+- **Two lists of samples.** The home page counts samples from `mut-manifest.tsv`, and the
+  plot counts the samples in the VCF. In the demo they match. With your own data, the
+  manifest should list exactly the VCF's samples (plus any that failed).
 - **Browser-side parsing** reads the whole file into memory. That is fine for a few
   thousand records. A whole-exome cohort VCF should go through the engine (stage 1) and the
   page should read its Parquet/JSON output.

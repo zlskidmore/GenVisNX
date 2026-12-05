@@ -9,6 +9,8 @@
    tests/data/cohort/sheet.tsv   7 samples (A–G) from 6 subjects
    tests/data/cn/manifest.tsv    the CN manifest (A–F, caller "generic")
                                  E failed; G was never run
+   tests/data/mut/manifest.tsv   the mutation manifest (A–D, caller "vep")
+                                 C failed; E, F, G were never sequenced
 ═══════════════════════════════════════════════════════════════════
 """
 
@@ -33,6 +35,7 @@ from genvisnx.cohort import (
 DATA = Path(__file__).parent / "data"
 SHEET = DATA / "cohort" / "sheet.tsv"
 CN_MANIFEST = DATA / "cn" / "manifest.tsv"
+MUT_MANIFEST = DATA / "mut" / "manifest.tsv"
 
 # The committed demo (made by web/cn-portal/demo/make_demo.py + this CLI)
 DEMO = Path(__file__).parents[2] / "web" / "data" / "demo"
@@ -211,6 +214,40 @@ def test_unknown_sex_on_either_side_is_not_a_clash():
     build_cohort(SHEET, {"cn": CN_MANIFEST})
 
 
+# ─────────────────────────────────────────────────────────────────
+#  2b. The mutation module: same manifest format, its own prefix
+# ─────────────────────────────────────────────────────────────────
+def test_mut_status_per_sample():
+    cohort = build_cohort(SHEET, {"mut": MUT_MANIFEST})
+    status = dict(zip(cohort["sample_id"], cohort["mut:vep"]))
+    assert status == {
+        "A": "profiled", "B": "profiled", "C": "failed", "D": "profiled",
+        "E": None, "F": None, "G": None,                # never sequenced
+    }
+
+
+def test_two_modules_side_by_side():
+    cohort = build_cohort(SHEET, {"cn": CN_MANIFEST, "mut": MUT_MANIFEST})
+    assert cohort.columns[-2:] == ["cn:generic", "mut:vep"]
+    assert cohort["sample_id"].to_list() == list("ABCDEFG")   # still one row per sample
+
+
+def test_modules_listed_in_app_order():
+    # MODULES order (cn, then mut), whatever order the arguments came in
+    cohort = build_cohort(SHEET, {"mut": MUT_MANIFEST, "cn": CN_MANIFEST})
+    data = cohort_to_json(cohort, attribute_columns(cohort), "Test")
+    assert [m["id"] for m in data["modules"]] == ["cn", "mut"]
+    assert data["modules"][1] == {
+        "id": "mut", "label": "Mutations", "href": "mutation/",
+        "callers": [{"id": "vep", "label": "VEP VCF"}],
+    }
+
+
+def test_mut_columns_are_not_attributes():
+    cohort = build_cohort(SHEET, {"mut": MUT_MANIFEST})
+    assert "mut:vep" not in attribute_columns(cohort)
+
+
 def test_unknown_module_is_refused():
     with pytest.raises(ValueError, match="unknown module"):
         build_cohort(SHEET, {"rna": CN_MANIFEST})
@@ -273,6 +310,7 @@ def test_demo_cohort_json_is_up_to_date(tmp_path):
     main([
         str(DEMO / "cohort.csv"),
         "--module", f"cn={DEMO / 'cn-manifest.tsv'}",
+        "--module", f"mut={DEMO / 'mut-manifest.tsv'}",
         "--name", "Synthetic demo cohort",
         "--synthetic",
         "-o", str(rebuilt),

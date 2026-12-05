@@ -4,7 +4,13 @@
 ═══════════════════════════════════════════════════════════════════
 
  WHAT IT MAKES
-   web/data/demo/mutations.vep.vcf
+   web/data/demo/mutations.vep.vcf     the VCF (NOT committed: .gitignore
+                                       keeps every *.vcf out of git)
+   web/data/demo/mut-manifest.tsv      who was sequenced: the 160 samples in
+                                       the VCF ("profiled") plus a few whose
+                                       sequencing "failed". The engine joins it
+                                       into cohort.json, which puts Mutations
+                                       in the sidebar (see web/data/demo/README.md)
 
    One multi-sample VCF, annotated the way Ensembl VEP writes it
    (an INFO/CSQ field, one "|"-separated entry per transcript).
@@ -42,9 +48,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]            # …/web
 COHORT_CSV = ROOT / "data" / "demo" / "cohort.csv"
 OUT_VCF = ROOT / "data" / "demo" / "mutations.vep.vcf"
+OUT_MANIFEST = ROOT / "data" / "demo" / "mut-manifest.tsv"
 
 SEED = 7                 # same file every run
 N_SAMPLES = 160          # how many cohort samples were "sequenced"
+N_FAILED = 6             # …and how many more were sent but failed QC
+CALLER = "vep"           # the manifest's caller id ("VEP VCF" on the home page)
 
 # The CSQ fields, in the order VEP was told to write them (--fields).
 # The page reads this list from the header, so the order could change.
@@ -287,6 +296,33 @@ def main():
 
     write_vcf(records, names, rng)
     print(f"wrote {OUT_VCF.relative_to(ROOT.parent)}: {len(records)} records × {len(names)} samples")
+
+    # ── f. the manifest: its OWN random stream, so changing it never
+    #       changes the VCF above ────────────────────────────────────
+    others = [r["sample_id"] for r in cohort if r["sample_id"] not in set(names)]
+    failed = sorted(random.Random(SEED + 1).sample(others, N_FAILED))
+    write_manifest(names, failed)
+    print(f"wrote {OUT_MANIFEST.relative_to(ROOT.parent)}: {len(names)} profiled, {len(failed)} failed")
+
+
+# ─────────────────────────────────────────────────────────────────
+#  5. Write the manifest (same format as the CN one, minus sex)
+# ─────────────────────────────────────────────────────────────────
+#
+#     sample_id   caller   status
+#     S003        vep      profiled     ← in the VCF
+#     S118        vep      failed       ← sent, but no usable data
+#
+#   A sample in neither list was never sequenced ("not run").
+# ─────────────────────────────────────────────────────────────────
+def write_manifest(profiled, failed):
+    rows = [(s, "profiled") for s in profiled] + [(s, "failed") for s in failed]
+    rows.sort()                                        # by sample ID, so diffs stay small
+    with open(OUT_MANIFEST, "w") as out:
+        out.write("# Synthetic mutation manifest, made by web/mutation/demo/make_demo.py. No patient data.\n")
+        out.write("sample_id\tcaller\tstatus\n")
+        for sample, status in rows:
+            out.write(f"{sample}\t{CALLER}\t{status}\n")
 
 
 # ─────────────────────────────────────────────────────────────────
