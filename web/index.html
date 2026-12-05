@@ -76,9 +76,82 @@
     .meter-fill { height: 100%; border-radius: 4px; background: var(--ink-2); }
     .meter-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
+    /* ═════════════════════════════════════════════════════════════
+       3. The filter banner: what's selected, in words, + Clear
+       ═════════════════════════════════════════════════════════════ */
+    .filter-banner {
+      display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center;
+      margin: 0 0 16px; padding: 8px 12px;
+      border: 1px solid var(--ink-3); border-radius: 8px;
+      font-size: 14px;
+    }
+    .filter-banner b { font-weight: 600; }
+
+    button {
+      font: inherit; font-size: 13px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      padding: 3px 10px; cursor: pointer;
+    }
+    button:hover { border-color: var(--ink-3); }
+
+    /* ═════════════════════════════════════════════════════════════
+       4. Sections below the tiles
+       ═════════════════════════════════════════════════════════════ */
+    h2.section { font-size: 16px; margin: 30px 0 4px; }
+    .section-hint { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+
+    /* ═════════════════════════════════════════════════════════════
+       5. The filter bar (home/filter-bar.js)
+          One row per attribute: name on the left, buttons on the right.
+          A pressed button is filled with ink, so "on" never relies on
+          colour alone: it's also bold, and aria-pressed for readers.
+       ═════════════════════════════════════════════════════════════ */
+    .facet {
+      display: grid; grid-template-columns: 130px minmax(0, 1fr);
+      gap: 10px; align-items: baseline;
+      padding: 6px 0; border-top: 1px solid var(--rule);
+    }
+    .facet:first-child { border-top: none; }
+    .facet-name { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+    .facet-values { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+    .chip { display: inline-flex; gap: 8px; align-items: baseline; border-radius: 14px; padding: 3px 11px; }
+    .chip-count { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
+    .chip[aria-pressed="true"] .chip-count { color: var(--surface); }
+    .chip.empty:not([aria-pressed="true"]) { opacity: 0.45; }
+
+    .facet-clear { border: none; background: none; padding: 3px 4px; color: var(--ink-2); text-decoration: underline; }
+
+    /* ═════════════════════════════════════════════════════════════
+       6. The sample table (home/sample-table.js)
+          Scrolls inside its own box, header row stays visible.
+       ═════════════════════════════════════════════════════════════ */
+    .table-wrap {
+      max-height: 520px; overflow: auto;
+      border: 1px solid var(--rule); border-radius: 8px;
+    }
+    .samples-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .samples-table th, .samples-table td { padding: 4px 12px 4px 0; text-align: left; white-space: nowrap; }
+    .samples-table th:first-child, .samples-table td:first-child { padding-left: 12px; }
+    .samples-table thead th {
+      position: sticky; top: 0; z-index: 1;
+      background: var(--surface); color: var(--ink-2); font-weight: 600;
+      border-bottom: 1px solid var(--rule);
+    }
+    .samples-table thead tr:nth-child(2) th { top: 26px; }   /* second header row sits under the first */
+    .samples-table tbody th { font-weight: 400; }             /* the sample ID names its row */
+    .samples-table tbody tr:nth-child(even) { background: var(--surface-2); }
+    .samples-table th.module-group { text-align: center; border-left: 1px solid var(--rule); }
+    .samples-table .status { text-align: center; padding-right: 12px; padding-left: 12px; }
+    .status-failed { color: var(--ink); font-style: italic; }
+    .status-none, .missing { color: var(--ink-3); }
+    .empty-note { padding: 18px; color: var(--ink-2); margin: 0; }
+
     @media (max-width: 760px) {
       main { padding: 18px 14px 40px; }
       .tile-module { grid-column: 1 / -1; }
+      .facet { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     }
   </style>
 </head>
@@ -96,8 +169,25 @@
   </p>
   <p id="error" class="error" hidden></p>
 
+  <!-- ── What's filtered, in words (only when a filter is on) ─ -->
+  <div id="filter-banner" class="filter-banner" role="status" hidden>
+    <span><b>Cohort:</b> <span id="filter-text"></span></span>
+    <button id="clear-filter" type="button">Clear filter</button>
+  </div>
+
   <!-- ── Headline numbers (home/tiles.js) ───────────────────── -->
   <div id="tiles" class="tiles"></div>
+
+  <!-- ── Choose the cohort (home/filter-bar.js) ─────────────── -->
+  <h2 class="section">Filter samples</h2>
+  <p class="section-hint">Pick values to keep. Two values in one row: either one.
+    Values in different rows: both. Each number is how many samples you'd have.
+    The filter is kept in the address, so Back undoes a click and a link reopens this cohort.</p>
+  <div id="filters"></div>
+
+  <!-- ── The samples themselves (home/sample-table.js) ──────── -->
+  <h2 id="table-title" class="section">Samples</h2>
+  <div id="table" class="table-wrap" tabindex="0" aria-labelledby="table-title"></div>
 </main>
 
 <script type="module" src="home/main.js"></script>

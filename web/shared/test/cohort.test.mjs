@@ -100,3 +100,109 @@ test("demo: tiles agree with the CN page's numbers", () => {
     assert.equal(counts.failed, caller.n_failed, `${caller.id} failed`);
   }
 });
+
+
+// ═════════════════════════════════════════════════════════════════
+//  4. The cohort filter (web/cohort-filter)
+// ═════════════════════════════════════════════════════════════════
+import {
+  attributeValues, rowsMatching, facetCounts, toggleValue, clearAttribute, isFiltered,
+  filterToText, textToFilter, cohortTextFromHash, hashWithCohortText, describeFilter,
+} from "../cohort.js";
+
+//  The TINY cohort above, with a second attribute and one missing value:
+//
+//    sample  classification  tissue
+//    S1      A               primary
+//    S2      A               metastasis
+//    S3      B               primary
+//    S4      B               null        ← no tissue recorded
+//    S5      B               primary
+const FILTERABLE = {
+  ...TINY,
+  attributes: ["classification", "tissue"],
+  samples: { ...TINY.samples, tissue: ["primary", "metastasis", "primary", null, "primary"] },
+};
+
+test("attributeValues: distinct, sorted, missing left out", () => {
+  assert.deepEqual(attributeValues(FILTERABLE, "tissue"), ["metastasis", "primary"]);
+  const natural = { samples: { stage: ["10", "2", "1", "2"] } };
+  assert.deepEqual(attributeValues(natural, "stage"), ["1", "2", "10"]);   // 2 before 10
+});
+
+test("rowsMatching: OR within an attribute, AND across attributes", () => {
+  assert.deepEqual(rowsMatching(FILTERABLE, {}), [0, 1, 2, 3, 4]);                    // everyone
+  assert.deepEqual(rowsMatching(FILTERABLE, { classification: ["A"] }), [0, 1]);
+  assert.deepEqual(rowsMatching(FILTERABLE, { classification: ["A", "B"] }), [0, 1, 2, 3, 4]);
+  assert.deepEqual(rowsMatching(FILTERABLE, { classification: ["B"], tissue: ["primary"] }), [2, 4]);
+});
+
+test("rowsMatching: filtering an attribute drops samples missing it", () => {
+  assert.deepEqual(rowsMatching(FILTERABLE, { tissue: ["primary", "metastasis"] }), [0, 1, 2, 4]);  // not S4
+});
+
+test("facetCounts: each attribute counted under the OTHER attributes' filter", () => {
+  const filter = { classification: ["A"], tissue: ["primary"] };
+  // classification ignores its own selection: primary samples by class
+  assert.deepEqual([...facetCounts(FILTERABLE, filter, "classification")], [["A", 1], ["B", 2]]);
+  // tissue ignores its own selection: class A samples by tissue
+  assert.deepEqual([...facetCounts(FILTERABLE, filter, "tissue")], [["metastasis", 1], ["primary", 1]]);
+});
+
+test("toggleValue / clearAttribute return NEW filters; the last value drops the key", () => {
+  const f0 = {};
+  const f1 = toggleValue(f0, "tissue", "primary");
+  const f2 = toggleValue(f1, "tissue", "metastasis");
+  const f3 = toggleValue(f2, "tissue", "primary");
+  assert.deepEqual(f0, {});                                     // untouched
+  assert.deepEqual(f2, { tissue: ["primary", "metastasis"] });
+  assert.deepEqual(f3, { tissue: ["metastasis"] });
+  assert.deepEqual(toggleValue(f3, "tissue", "metastasis"), {});
+  assert.deepEqual(clearAttribute(f2, "tissue"), {});
+  assert.equal(isFiltered(f2), true);
+  assert.equal(isFiltered({}), false);
+});
+
+test("filterToText: fixed order, encoded values; textToFilter reverses it", () => {
+  const filter = { tissue: ["primary"], classification: ["B", "A"] };
+  const text = filterToText(filter, FILTERABLE);
+  assert.equal(text, "classification:A,B;tissue:primary");      // attribute order, sorted values
+  assert.deepEqual(textToFilter(text, FILTERABLE), { classification: ["A", "B"], tissue: ["primary"] });
+  assert.equal(filterToText({}, FILTERABLE), "");
+});
+
+test("filter text survives values containing separators", () => {
+  const odd = { attributes: ["class"], samples: { class: ["a,b;c:d", "x & y", "plain"] } };
+  const filter = { class: ["a,b;c:d", "x & y"] };
+  const text = filterToText(filter, odd);
+  assert.equal(text, "class:a%2Cb%3Bc%3Ad,x%20%26%20y");
+  assert.deepEqual(textToFilter(text, odd), { class: ["a,b;c:d", "x & y"] });
+});
+
+test("textToFilter: unknown attributes, unknown values and broken text are dropped", () => {
+  assert.deepEqual(textToFilter("nope:A;classification:A,Z;tissue:%E0%A4%A", FILTERABLE), { classification: ["A"] });
+  assert.deepEqual(textToFilter("", FILTERABLE), {});
+});
+
+test("hash helpers touch only cohort=, and keep the rest", () => {
+  const hash = "#caller=cnvkit&cohort=tissue:primary&chr=chr7";
+  assert.equal(cohortTextFromHash(hash), "tissue:primary");
+  assert.equal(cohortTextFromHash("#caller=cnvkit"), "");
+  assert.equal(hashWithCohortText(hash, "classification:A"), "#cohort=classification:A&caller=cnvkit&chr=chr7");
+  assert.equal(hashWithCohortText(hash, ""), "#caller=cnvkit&chr=chr7");
+  assert.equal(hashWithCohortText("", ""), "");
+});
+
+test("describeFilter: in words, in attribute order", () => {
+  assert.equal(describeFilter({ tissue: ["primary"], classification: ["B", "A"] }, FILTERABLE),
+    "classification: A or B · tissue: primary");
+});
+
+test("demo: Subtype B + primary agrees with the sheet", () => {
+  const cohort = read("../../data/demo/cohort.json");
+  const rows = rowsMatching(cohort, { classification: ["Subtype B"], tissue: ["primary"] });
+  const s = cohort.samples;
+  const byHand = s.sample_id.filter((_, i) => s.classification[i] === "Subtype B" && s.tissue[i] === "primary");
+  assert.deepEqual(rows.map((i) => s.sample_id[i]), byHand);
+  assert.ok(rows.length > 50 && rows.length < 200);
+});

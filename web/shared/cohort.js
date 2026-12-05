@@ -20,7 +20,7 @@
 //
 //  Column i of every array is the same sample, like the columns of a
 //  data.table. A set of samples is just a list of ROW NUMBERS (0, 1, 2…),
-//  so a filter (next branch) can hand any subset to the same functions.
+//  so the filter (§7) can hand any subset to the same counting functions.
 //
 //  Every page loads this file: the home page for its numbers, and every
 //  page's sidebar for the list of modules.
@@ -151,4 +151,207 @@ export function summarise(cohort, rows = allRows(cohort)) {
     subjectsWithSeveral: countSubjectsWithSeveralSamples(cohort, rows),
     modules: cohort.modules.map((m) => moduleCoverage(cohort, m, rows)),
   };
+}
+
+
+// ═════════════════════════════════════════════════════════════════
+//  7. The cohort FILTER: which samples you're looking at
+// ═════════════════════════════════════════════════════════════════
+//
+//  A filter says, for some attributes, which values to keep:
+//
+//      { classification: ["Subtype A", "Subtype B"], tissue: ["primary"] }
+//
+//  Meaning: (classification is A OR B) AND (tissue is primary).
+//    • OR within one attribute: ticking a second class widens the cohort
+//    • AND across attributes:   adding tissue narrows it
+//    • an attribute not in the filter keeps everything, missing values too
+//    • an attribute in the filter drops samples with NO value for it
+//
+//  {} (no attributes) is the whole cohort.
+//
+//  Filters are never changed in place: every function returns a NEW
+//  object. That makes "what changed?" easy to reason about, the same
+//  reason data.table's copy() exists.
+// ─────────────────────────────────────────────────────────────────
+
+// The distinct values of one attribute, sorted, missing values left out.
+//   numeric: true sorts "stage 2" before "stage 10", like mixedsort()
+export function attributeValues(cohort, attr) {
+  const values = new Set(cohort.samples[attr].filter((v) => v !== null));
+  return [...values].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+}
+
+// Does row i pass the filter? `skip` ignores one attribute (see facetCounts)
+function rowPasses(cohort, filter, i, skip = null) {
+  for (const [attr, keep] of Object.entries(filter)) {
+    if (attr === skip) continue;
+    if (!keep.includes(cohort.samples[attr][i])) return false;
+  }
+  return true;
+}
+
+// The row numbers that pass: dt[classification %in% c(...) & tissue %in% c(...)]
+export function rowsMatching(cohort, filter) {
+  return allRows(cohort).filter((i) => rowPasses(cohort, filter, i));
+}
+
+// Is anything filtered at all?
+export function isFiltered(filter) {
+  return Object.keys(filter).length > 0;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  8. Counts for the filter buttons ("facets")
+// ─────────────────────────────────────────────────────────────────
+//
+//  Next to each value we show how many samples you'd get by picking
+//  it, given every OTHER part of the filter. That's why the attribute's
+//  own selection is skipped: with "Subtype A" ticked, "Subtype B" still
+//  shows its own count, not 0, so you can see what adding it would do.
+//
+//      filter = { classification: [A], tissue: [primary] }
+//      counts for classification → rows with tissue = primary, by class
+//      counts for tissue         → rows with class = A, by tissue
+// ─────────────────────────────────────────────────────────────────
+export function facetCounts(cohort, filter, attr) {
+  const counts = new Map(attributeValues(cohort, attr).map((v) => [v, 0]));
+  const column = cohort.samples[attr];
+  for (const i of allRows(cohort)) {
+    if (column[i] === null || !rowPasses(cohort, filter, i, attr)) continue;
+    counts.set(column[i], counts.get(column[i]) + 1);
+  }
+  return counts;                                     // Map: value → count
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  9. Changing the filter
+// ─────────────────────────────────────────────────────────────────
+
+// Tick or untick one value. Unticking the last one drops the attribute.
+export function toggleValue(filter, attr, value) {
+  const current = filter[attr] ?? [];
+  const next = current.includes(value)
+    ? current.filter((v) => v !== value)
+    : [...current, value];
+
+  const copy = { ...filter };
+  if (next.length) copy[attr] = next;
+  else delete copy[attr];
+  return copy;
+}
+
+// Remove one attribute's selection entirely
+export function clearAttribute(filter, attr) {
+  const copy = { ...filter };
+  delete copy[attr];
+  return copy;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  10. Filter ⇄ text, for the URL
+// ─────────────────────────────────────────────────────────────────
+//
+//      { classification: ["Subtype A", "Subtype B"], tissue: ["primary"] }
+//                               ⇅
+//      classification:Subtype%20A,Subtype%20B;tissue:primary
+//
+//    ;  separates attributes      :  attribute from its values
+//    ,  separates values
+//
+//  Each NAME and VALUE is encodeURIComponent'd, which turns any ; : , &
+//  inside a value into %3B %3A %2C %26, so the separators stay
+//  unambiguous whatever your class names contain.
+//
+//  Attributes are written in cohort.attributes order and values in
+//  sorted order, so the same cohort always gives the same link.
+// ─────────────────────────────────────────────────────────────────
+export function filterToText(filter, cohort) {
+  const parts = [];
+  for (const attr of cohort.attributes) {
+    const keep = filter[attr];
+    if (!keep?.length) continue;
+    const values = attributeValues(cohort, attr).filter((v) => keep.includes(v));
+    parts.push(`${encodeURIComponent(attr)}:${values.map(encodeURIComponent).join(",")}`);
+  }
+  return parts.join(";");
+}
+
+// The reverse. Anything unknown (an attribute or value this cohort
+// doesn't have) is dropped, so an old or hand-edited link never breaks
+// the page: it just filters on what still makes sense.
+export function textToFilter(text, cohort) {
+  const filter = {};
+  if (!text) return filter;
+
+  for (const part of text.split(";")) {
+    const [rawAttr, rawValues = ""] = part.split(":");
+    const attr = safeDecode(rawAttr);
+    if (!cohort.attributes.includes(attr)) continue;
+
+    const known = attributeValues(cohort, attr);
+    const values = rawValues.split(",").map(safeDecode).filter((v) => known.includes(v));
+    if (values.length) filter[attr] = values;
+  }
+  return filter;
+}
+
+// decodeURIComponent throws on a broken "%" sequence; treat that as unknown
+function safeDecode(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return null;
+  }
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  11. Reading and writing `cohort=` in the address bar
+// ─────────────────────────────────────────────────────────────────
+//
+//  Every page keeps its own settings in the hash too (the CN page has
+//  caller=, chr=, …). These two functions touch ONLY the cohort= part,
+//  and leave the rest exactly as it was:
+//
+//      #caller=cnvkit&cohort=tissue:primary&chr=chr7
+//                     └──────── ours ─────┘
+//
+//  We split on "&" ourselves instead of using URLSearchParams, because
+//  URLSearchParams would decode the %2C inside a value back into a
+//  comma, and then the value couldn't be told from a separator.
+// ─────────────────────────────────────────────────────────────────
+const COHORT_KEY = "cohort=";
+
+export function cohortTextFromHash(hash) {
+  const part = hash.replace(/^#/, "").split("&").find((p) => p.startsWith(COHORT_KEY));
+  return part ? part.slice(COHORT_KEY.length) : "";
+}
+
+export function hashWithCohortText(hash, text) {
+  const others = hash.replace(/^#/, "").split("&")
+    .filter((p) => p && !p.startsWith(COHORT_KEY));
+  const parts = text ? [COHORT_KEY + text, ...others] : others;
+  return parts.length ? "#" + parts.join("&") : "";
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  12. Saying the filter in words
+// ─────────────────────────────────────────────────────────────────
+//
+//  { classification: [A, B], tissue: [primary] }
+//    → "classification: Subtype A or Subtype B · tissue: primary"
+// ─────────────────────────────────────────────────────────────────
+export function describeFilter(filter, cohort) {
+  return cohort.attributes
+    .filter((attr) => filter[attr]?.length)
+    .map((attr) => {
+      const values = attributeValues(cohort, attr).filter((v) => filter[attr].includes(v));
+      return `${attr}: ${values.join(" or ")}`;
+    })
+    .join(" · ");
 }

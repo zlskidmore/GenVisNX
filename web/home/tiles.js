@@ -39,14 +39,13 @@ const plural = (n, word) => `${formatCount(n)} ${word}${n === 1 ? "" : "s"}`;
 
 // ─────────────────────────────────────────────────────────────────
 //  2. One plain tile: label, big value, a note under it
+//     When a filter is on, the value reads "112 of 500".
 // ─────────────────────────────────────────────────────────────────
-function statTile(label, value, note) {
+function statTile(label, value, total, note) {
   const tile = make("section", "tile");
-  tile.append(
-    make("h2", "tile-label", label),
-    make("p", "tile-value", formatCount(value)),
-    make("p", "tile-note", note),
-  );
+  const big = make("p", "tile-value", formatCount(value));
+  if (value !== total) big.append(make("span", "tile-unit", ` of ${formatCount(total)}`));
+  tile.append(make("h2", "tile-label", label), big, make("p", "tile-note", note));
   return tile;
 }
 
@@ -110,18 +109,19 @@ function moduleTile(module, total, href) {
 //  4. Draw the whole row
 // ─────────────────────────────────────────────────────────────────
 //
-//  summary     from summarise() in shared/cohort.js
+//  summary     from summarise() for the samples in the cohort (filtered)
+//  whole       from summarise() for EVERY sample, for "112 of 500"
 //  attributes  cohort.attributes, e.g. ["classification", "tissue", …]
-//  resolve     turns a module's href into a full link
+//  resolve     turns a module's href into a full link (with the filter)
 // ─────────────────────────────────────────────────────────────────
-export function renderTiles(container, summary, attributes, resolve) {
+export function renderTiles(container, summary, whole, attributes, resolve) {
   const tiles = [
-    statTile("Subjects", summary.subjects,
+    statTile("Subjects", summary.subjects, whole.subjects,
       summary.subjectsWithSeveral
         ? `${formatCount(summary.subjectsWithSeveral)} gave more than one sample`
         : "one sample each"),
 
-    statTile("Samples", summary.samples,
+    statTile("Samples", summary.samples, whole.samples,
       `described by ${attributes.length} attributes: ${attributes.join(", ")}`),
 
     ...summary.modules.map((m) => moduleTile(m, summary.samples, resolve(m.href))),

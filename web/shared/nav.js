@@ -16,6 +16,12 @@
 //  a new module appears here as soon as the engine writes it into the
 //  cohort. A module with no data for this cohort isn't listed.
 //
+//  THE COHORT TRAVELS WITH YOU
+//    Every link carries the current cohort filter in its hash
+//    (#cohort=tissue:primary), so moving between pages keeps it.
+//    The page tells the sidebar when the filter changes: startNav()
+//    returns { setCohort(text) } for that.
+//
 //  USE IT on any page:
 //      <nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
 //      <script type="module">
@@ -24,19 +30,26 @@
 //      </script>
 // ═════════════════════════════════════════════════════════════════
 
-import { APP_ROOT, loadCohort } from "./cohort.js";
+import { APP_ROOT, cohortTextFromHash, hashWithCohortText, loadCohort } from "./cohort.js";
 
 
 // ─────────────────────────────────────────────────────────────────
 //  1. Draw the sidebar
 // ─────────────────────────────────────────────────────────────────
 //
-//  container  the <nav> element
-//  current    "home", or the id of the module this page is ("cn")
-//  modules    [{ id, label, href }] from cohort.json
+//  container   the <nav> element
+//  current     "home", or the id of the module this page is ("cn")
+//  modules     [{ id, label, href }] from cohort.json
+//  cohortText  the filter as text ("tissue:primary"), or "" for everyone
 // ─────────────────────────────────────────────────────────────────
-export function renderNav(container, current, modules) {
-  const home = new URL("index.html", APP_ROOT);
+export function renderNav(container, current, modules, cohortText = "") {
+  // a page's address, plus #cohort=… when a filter is on
+  const withCohort = (path) => {
+    const url = new URL(path, APP_ROOT);
+    url.hash = hashWithCohortText("", cohortText);
+    return url;
+  };
+  const home = withCohort("index.html");
 
   // ── one link; aria-current tells screen readers (and the CSS)
   //    which page you're on ────────────────────────────────────
@@ -67,7 +80,7 @@ export function renderNav(container, current, modules) {
   list.className = "app-nav-list";
   for (const module of modules) {
     const item = document.createElement("li");
-    item.append(link(new URL(module.href, APP_ROOT), module.label, current === module.id));
+    item.append(link(withCohort(module.href), module.label, current === module.id));
     list.append(item);
   }
 
@@ -81,13 +94,29 @@ export function renderNav(container, current, modules) {
 //
 //  If cohort.json can't be loaded, the sidebar still draws, with only
 //  the home link, so a page never loses its way back.
+//
+//  The filter starts as whatever is in this page's address, and the
+//  page can change it later with setCohort(text).
 // ─────────────────────────────────────────────────────────────────
-export async function startNav(container, current) {
-  renderNav(container, current, []);                 // something on screen at once
-  try {
-    const cohort = await loadCohort();
-    renderNav(container, current, cohort.modules);
-  } catch (error) {
-    console.warn("Sidebar: couldn't load the cohort; showing the home link only.", error);
-  }
+export function startNav(container, current) {
+  let modules = [];
+  let cohortText = cohortTextFromHash(location.hash);
+  const draw = () => renderNav(container, current, modules, cohortText);
+
+  draw();                                            // something on screen at once
+  loadCohort()
+    .then((cohort) => {
+      modules = cohort.modules;
+      draw();
+    })
+    .catch((error) => {
+      console.warn("Sidebar: couldn't load the cohort; showing the home link only.", error);
+    });
+
+  return {
+    setCohort(text) {
+      cohortText = text;
+      draw();
+    },
+  };
 }

@@ -85,6 +85,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `web/cn-portal-window` | [docs/branches/07-cn-portal-window.md](docs/branches/07-cn-portal-window.md) | ready for review (built on the one above) |
 | `cohort/records` | [docs/branches/08-cohort-records.md](docs/branches/08-cohort-records.md) | ready for review (built on the one above). Plan: [docs/plans/cohort-home.md](docs/plans/cohort-home.md) |
 | `web/app-shell` | [docs/branches/09-app-shell.md](docs/branches/09-app-shell.md) | ready for review (built on the one above) |
+| `web/cohort-filter` | [docs/branches/10-cohort-filter.md](docs/branches/10-cohort-filter.md) | ready for review (built on the one above) |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 
