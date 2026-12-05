@@ -7,9 +7,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 
-import { findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction, membersAt } from "../js/data.js";
+import {
+  findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction, membersAt,
+  levelAt, nearestBin, neighbourSample,
+} from "../js/data.js";
 import { reduceToPixels } from "../js/profile.js";
 import { stateToHash, hashToState } from "../js/state.js";
 
@@ -78,12 +81,12 @@ test("URL hash round trip", () => {
     chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
   };
   const state = { caller: "dragen", chrom: "chr7", domain: [138500000, 142300000],
-                  selection: { direction: "loss", pos: 140312000 } };
+                  selection: { direction: "loss", pos: 140312000 }, sample: null };
   assert.deepEqual(hashToState(stateToHash(state), manifest), state);
 
   // Junk falls back to safe defaults
   assert.deepEqual(hashToState("#caller=nope&chr=chr99", manifest),
-                   { caller: "cnvkit", chrom: null, domain: null, selection: null });
+                   { caller: "cnvkit", chrom: null, domain: null, selection: null, sample: null });
 });
 
 
@@ -162,3 +165,76 @@ for (const caller of manifest.callers) {
     assert.ok(checked > 10000);
   });
 }
+
+
+// ═════════════════════════════════════════════════════════════════
+//  One sample's evidence (web/cn-portal-sample)
+// ═════════════════════════════════════════════════════════════════
+const SEGMENTS = { start: [0, 100, 300], end: [100, 300, 400], log2: [0.02, -0.8, 0.5] };
+const BINS = { start: [0, 10, 20, 40], end: [10, 20, 30, 50], log2: [0, 0, 0, 0] };
+
+test("levelAt: segment level at a position, 0 outside", () => {
+  assert.equal(levelAt(SEGMENTS, 0), 0.02);
+  assert.equal(levelAt(SEGMENTS, 100), -0.8);       // start INCLUDED
+  assert.equal(levelAt(SEGMENTS, 299), -0.8);
+  assert.equal(levelAt(SEGMENTS, 400), 0);          // end EXCLUDED → nothing
+  assert.equal(levelAt(null, 50), 0);               // no previous sample
+});
+
+test("nearestBin: closest bin middle, including gaps between bins", () => {
+  assert.equal(nearestBin(BINS, -5), 0);            // before the first bin
+  assert.equal(nearestBin(BINS, 14), 1);            // inside bin 1
+  assert.equal(nearestBin(BINS, 33), 2);            // gap: middle 25 is closer than 45
+  assert.equal(nearestBin(BINS, 37), 3);            // gap: middle 45 is closer than 25
+  assert.equal(nearestBin(BINS, 999), 3);           // after the last bin
+  assert.equal(nearestBin({ start: [], end: [], log2: [] }, 5), -1);
+});
+
+test("neighbourSample: ↑/↓ stop at the ends; unknown starts at an end", () => {
+  const members = ["A", "B", "C"].map((sample_id) => ({ sample_id }));
+  assert.equal(neighbourSample(members, "B", 1), "C");
+  assert.equal(neighbourSample(members, "B", -1), "A");
+  assert.equal(neighbourSample(members, "C", 1), "C");     // no wrapping
+  assert.equal(neighbourSample(members, "A", -1), "A");
+  assert.equal(neighbourSample(members, "Z", 1), "A");     // not in the list: ↓ → top
+  assert.equal(neighbourSample(members, "Z", -1), "C");    //                  ↑ → bottom
+  assert.equal(neighbourSample([], "A", 1), null);
+});
+
+test("URL hash: the sample round-trips, and odd values are ignored", () => {
+  const manifest = {
+    callers: [{ id: "cnvkit" }],
+    chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
+  };
+  const state = {
+    caller: "cnvkit", chrom: "chr7", domain: [0, 159345973],
+    selection: { direction: "loss", pos: 140240213 }, sample: "S075",
+  };
+  const hash = stateToHash(state);
+  assert.match(hash, /&s=S075$/);
+  assert.deepEqual(hashToState(hash, manifest), state);
+  assert.equal(hashToState("#caller=cnvkit&chr=chr7&s=<b>", manifest).sample, null);
+  assert.equal(hashToState("#caller=cnvkit&s=S075", manifest).sample, null);   // no chromosome → no sample
+});
+
+// ─────────────────────────────────────────────────────────────────
+//  The evidence agrees with the calls: every sample in the 7q loss
+//  list has a segment BELOW zero at the selected position.
+//  (Evidence files are gitignored; skipped until make_demo.py has run.)
+// ─────────────────────────────────────────────────────────────────
+const DEMO_DIR = new URL("../data/demo/", import.meta.url);
+const EVIDENCE = new URL("samples/cnvkit/chr7/", DEMO_DIR);
+
+test("demo evidence: 7q loss samples all have a negative segment there",
+  { skip: !existsSync(EVIDENCE) && "run make_demo.py to create the evidence files" },
+  () => {
+    const calls = JSON.parse(readFileSync(new URL("calls/cnvkit/chr7.json", DEMO_DIR)));
+    const pos = 140240213;
+    const members = membersAt(calls, pos, "loss");
+    assert.ok(members.length > 50);
+    for (const m of members) {
+      const evidence = JSON.parse(readFileSync(new URL(`${m.sample_id}.json`, EVIDENCE)));
+      const level = levelAt(evidence.segments, pos);
+      assert.ok(level < 0, `${m.sample_id}: segment ${level} at ${pos} should be a loss`);
+    }
+  });

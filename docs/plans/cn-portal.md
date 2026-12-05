@@ -280,7 +280,11 @@ test data. The web branches now come first: `web/cn-portal-genome` (done, using 
 synthetic cohort from `web/cn-portal/demo/make_demo.py`) and then `web/cn-portal-linked`.
 The engine branches (2–4) follow and replace the demo files with tested output in the
 same JSON shape, so the page shouldn't need to change. `web/cn-portal-linked` was then split in two: `web/cn-portal-select`
-(click → exact sample list, done) and `web/cn-portal-sample` (log2 evidence, next).
+(click → exact sample list, done) and `web/cn-portal-sample` (log2 evidence, done).
+The evidence files are per caller × chromosome × sample. The demo makes them for chr7
+only by default (`--bins` for more), into a gitignored folder, because they are large.
+Whether the engine bundle uses the same per-file layout, or something smaller (binary,
+or bins re-summarised for display), is open until we see real CNVkit `.cnr` sizes.
 
 ---
 

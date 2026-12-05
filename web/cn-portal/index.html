@@ -142,6 +142,36 @@
     svg.samples .pin { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
     .hover-row { fill: var(--ink); opacity: 0.08; pointer-events: none; }
     .swatch.hollow { background: none; border: 1.5px solid var(--ink-2); }
+    .overlay.pickable { cursor: pointer; }
+    .chosen-row { pointer-events: none; }
+    .chosen-row .band { fill: var(--ink); fill-opacity: 0.12; }
+    .chosen-row .mark { fill: var(--ink); }
+    g.row.chosen .row-label { fill: var(--ink); font-weight: 600; }
+
+    /* ═════════════════════════════════════════════════════════════
+       3c. The log2 evidence panel (log2-panel.js)
+           Dots are on a <canvas> UNDER the svg; the svg draws the rest.
+       ═════════════════════════════════════════════════════════════ */
+    .evidence-panel { position: relative; width: 100%; height: 240px; user-select: none; }
+    .evidence-panel canvas, .evidence-panel svg { position: absolute; left: 0; top: 0; }
+    svg.log2 { display: block; font-size: 11px; }
+    svg.log2 .segments line { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+    svg.log2 .called rect.gain { fill: var(--gain); opacity: 0.1; }
+    svg.log2 .called rect.loss { fill: var(--loss); opacity: 0.1; }
+    svg.log2 .called rect.filtered { fill: none; opacity: 0.8; stroke-dasharray: 3 3; }
+    svg.log2 .called rect.gain.filtered { stroke: var(--gain); }
+    svg.log2 .called rect.loss.filtered { stroke: var(--loss); }
+    svg.log2 .pin { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+    svg.log2 .hover-dot { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+    .dot-key { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); margin: 0 5px 1px 0; }
+    .line-key { display: inline-block; width: 14px; height: 2px; background: var(--ink); margin: 0 5px 3px 8px; }
+    .samples-header .swatch { margin-left: 8px; }
+    .samples-header .swatch + .swatch { margin-left: 0; }
+    kbd {
+      font: inherit; font-size: 11px; padding: 0 4px;
+      border: 1px solid var(--rule); border-radius: 4px; background: var(--surface-2);
+    }
+    code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
 
     /* ── Tooltips ─────────────────────────────────────────────── */
     .tooltip {
@@ -205,6 +235,12 @@
   <div id="samples-header" class="samples-header"></div>
   <div id="samples" class="samples-panel" hidden>
     <div id="samples-tooltip" class="tooltip" hidden></div>
+  </div>
+
+  <!-- ── One sample's log2 evidence (log2-panel.js) ────────────── -->
+  <div id="evidence-header" class="samples-header"></div>
+  <div id="evidence" class="evidence-panel" hidden>
+    <div id="evidence-tooltip" class="tooltip" hidden></div>
   </div>
 
   <p id="denominator" class="note"></p>

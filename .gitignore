@@ -28,3 +28,6 @@ dist/
 
 # Local tool config
 .claude/
+
+# ── Demo per-sample log2 bins: big, regenerate with make_demo.py ─
+web/cn-portal/data/demo/samples/

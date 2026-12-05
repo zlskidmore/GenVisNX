@@ -26,6 +26,10 @@
 //    • zoom: main.js registers this panel's overlay with the plot
 //      (plot.addZoomTarget), so scrolling or dragging here zooms both.
 //
+//  CLICK A ROW
+//    → that sample's log2 evidence opens below (log2-panel.js). The
+//    chosen row gets a highlight band that slides with it.
+//
 //  D3 TRANSITIONS
 //    When the selection changes, rows are joined BY SAMPLE ID. A sample
 //    that's in both the old and new list slides to its new row; new
@@ -49,20 +53,25 @@ const DURATION = 500;
 const mb = (bp) => d3.format(",.2f")(bp / 1e6);
 
 
-export function createSamplesPanel(container, tooltip) {
+export function createSamplesPanel(container, tooltip, { onPick } = {}) {
 
   // ── 1. SVG layers (created once) ─────────────────────────────────
   const svg = d3.select(container).append("svg").attr("class", "samples");
   const clipId = "samples-clip";
   const clipRect = svg.append("clipPath").attr("id", clipId).append("rect");
+  // the chosen sample: a faint band across the row + a mark in the margin
+  const chosenRow = svg.append("g").attr("class", "chosen-row").style("opacity", 0);
+  const chosenBand = chosenRow.append("rect").attr("class", "band");
+  const chosenMark = chosenRow.append("rect").attr("class", "mark");
   const gRows = svg.append("g").attr("class", "rows");
   const pin = svg.append("line").attr("class", "pin");
   const hoverRow = svg.append("rect").attr("class", "hover-row").style("display", "none");
-  const overlay = svg.append("rect").attr("class", "overlay pannable");
+  const overlay = svg.append("rect").attr("class", "overlay pannable pickable");
 
   let data = null;        // { chromInfo, calls, members, direction, pos }
   let x = null;           // the plot's current x-scale (genome bp → px)
   let layout = null;      // { width, rowH, height }
+  let chosen = null;      // sample id whose evidence is open, or null
 
 
   // ═══════════════════════════════════════════════════════════════
@@ -87,7 +96,8 @@ export function createSamplesPanel(container, tooltip) {
       .attr("x", MARGIN.left).attr("y", 0)
       .attr("width", width - MARGIN.left - MARGIN.right).attr("height", height)
       .on("pointermove", onPointerMove)
-      .on("pointerleave", hideHover);
+      .on("pointerleave", hideHover)
+      .on("click", onClick);
 
     // ── 2b. One <g class="row"> per sample, keyed by sample id ─────
     const rowY = (i) => MARGIN.top + i * rowH;
@@ -122,11 +132,16 @@ export function createSamplesPanel(container, tooltip) {
       .text((m) => m.sample_id);
 
     // ── 2d. The bars: one per call of this sample in this direction ─
+    //    Each bar keeps its OWN start/end. (It used to look them up by
+    //    index in data.calls, but rows that are still fading out after a
+    //    caller switch would then read the NEW caller's calls → NaN.)
     const { calls, direction } = data;
     rows.select("g.bars")
       .selectAll("rect")
       .data((m) => m.calls.map((i) => ({
         i,
+        start: calls.start[i],
+        end: calls.end[i],
         covering: m.covering.includes(i),
         filtered: !(calls.filter[i] === null || calls.filter[i] === "PASS"),
       })), (d) => d.i)
@@ -136,6 +151,35 @@ export function createSamplesPanel(container, tooltip) {
       .attr("height", rowH > 4 ? rowH - 2 : rowH - 0.5);
 
     if (x) positionBars();
+    placeChosen(t);
+  }
+
+
+  // ═══════════════════════════════════════════════════════════════
+  //  2e. setChosen: which sample's evidence is open (highlighted row)
+  // ═══════════════════════════════════════════════════════════════
+  function setChosen(sampleId) {
+    if (sampleId === chosen) return;          // called on every render; only act on a change
+    chosen = sampleId;
+    if (data && !container.hidden) {
+      placeChosen(svg.transition("chosen").duration(DURATION / 2).ease(d3.easeCubicOut));
+    }
+  }
+
+  function placeChosen(t) {
+    const index = data.members.findIndex((m) => m.sample_id === chosen);
+    gRows.selectAll("g.row").classed("chosen", (m) => m.sample_id === chosen);
+    if (index === -1) {
+      chosenRow.transition(t).style("opacity", 0);
+      return;
+    }
+    // slide (not jump) to the row, so ↑/↓ reads as movement
+    chosenBand.attr("x", 0).attr("width", layout.width).attr("height", layout.rowH);
+    chosenMark.attr("x", MARGIN.left - 5).attr("width", 3).attr("height", layout.rowH);
+    chosenRow
+      .transition(t)
+      .attr("transform", `translate(0,${MARGIN.top + index * layout.rowH})`)
+      .style("opacity", 1);
   }
 
 
@@ -149,12 +193,12 @@ export function createSamplesPanel(container, tooltip) {
   }
 
   function positionBars() {
-    const { calls, chromInfo, pos } = data;
+    const { chromInfo, pos } = data;
     const toPx = (bp) => x(chromInfo.offset + bp);
 
     gRows.selectAll("rect.call")
-      .attr("x", (d) => toPx(calls.start[d.i]))
-      .attr("width", (d) => Math.max(1, toPx(calls.end[d.i]) - toPx(calls.start[d.i])));
+      .attr("x", (d) => toPx(d.start))
+      .attr("width", (d) => Math.max(1, toPx(d.end) - toPx(d.start)));
 
     const px = toPx(pos);
     pin
@@ -195,7 +239,8 @@ export function createSamplesPanel(container, tooltip) {
     tooltip.innerHTML = `
       <div class="title">${member.sample_id}</div>
       <div class="muted">${direction} calls on ${chromInfo.chrom}</div>
-      ${lines.join("")}`;
+      ${lines.join("")}
+      <div class="hint">Click to see this sample's log2 evidence.</div>`;
     tooltip.hidden = false;
 
     const tipWidth = tooltip.offsetWidth;
@@ -204,10 +249,18 @@ export function createSamplesPanel(container, tooltip) {
     tooltip.style.top = `${Math.max(0, py - 10)}px`;
   }
 
+  // Clicking a row asks main.js to open that sample (it doesn't open it
+  // itself: the choice goes through the store, so it's in the URL)
+  function onClick(event) {
+    const [, py] = d3.pointer(event, svg.node());
+    const member = data.members[Math.floor((py - MARGIN.top) / layout.rowH)];
+    if (member) onPick?.(member.sample_id);
+  }
+
   function hideHover() {
     hoverRow.style("display", "none");
     tooltip.hidden = true;
   }
 
-  return { setData, drawWindow, overlay };
+  return { setData, setChosen, drawWindow, overlay };
 }

@@ -13,6 +13,10 @@
      web/cn-portal/data/demo/calls/<caller>/<chrom>.json
                                                       every original call, for the
                                                       "which samples?" panel
+     web/cn-portal/data/demo/samples/<caller>/<chrom>/<sample>.json
+                                                      ONE sample's log2 bins + segments,
+                                                      for the evidence panel. Big, so
+                                                      NOT committed (see BINS below)
 
    NOTHING here is real data. The events are planted so the plot
    has a story to find (see PLANTED below).
@@ -21,7 +25,9 @@
    It runs with the python3 already on your Mac, so you can view the
    page before `uv` is set up:
 
-       python3 web/cn-portal/demo/make_demo.py
+       python3 web/cn-portal/demo/make_demo.py                  (bins for chr7)
+       python3 web/cn-portal/demo/make_demo.py --bins chr7,chr9  (more chromosomes)
+       python3 web/cn-portal/demo/make_demo.py --bins all        (~750 MB, ~1 min)
 
    The real, tested version of the counting lives in the engine
    (branch cn/exact-recurrence). This file does the same steps in the
@@ -40,7 +46,9 @@
 ═══════════════════════════════════════════════════════════════════
 """
 
+import argparse
 import json
+import math
 import random
 from collections import defaultdict
 from pathlib import Path
@@ -53,6 +61,13 @@ N_SAMPLES = 500
 OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "demo"
 
 MB = 1_000_000
+
+# ── BINS: the per-sample log2 evidence ───────────────────────────
+#   One file per caller × chromosome × sample is a lot of files, so by
+#   default only chr7 (the 7q example) gets them. They go in a folder
+#   that is gitignored: regenerate them, don't commit them.
+BIN_SIZE = 100_000          # 100 kb bins, roughly CNVkit's resolution
+DEFAULT_BIN_CHROMS = ["chr7"]
 
 # GRCh38 chromosome lengths (bp), in plotting order
 CHROM_LENGTHS = {
@@ -246,6 +261,149 @@ def self_check(rng, rec, groups, n_checks=300):
 
 
 # ═════════════════════════════════════════════════════════════════
+#  3b. One sample's log2 evidence: bins and segments
+# ═════════════════════════════════════════════════════════════════
+#
+#   A real caller measures read depth in small bins along the genome,
+#   divides by a reference, and takes log2:
+#
+#       log2 ratio = log2( observed depth / expected depth )
+#                    0 → normal,  > 0 → more copies,  < 0 → fewer
+#
+#   It then SEGMENTS: finds stretches where the bins share one level,
+#   and reports each stretch's mean. Gains and losses are segments far
+#   enough from 0.
+#
+#   Here we go backwards: start from the caller's calls, build the copy
+#   number they imply, and add noise.
+#
+#      calls ──► copy number per stretch ──► true log2 ──► + noise = bins
+#                                                     └──► mean of bins = segments
+#
+#   Tumour purity matters: a sample that's 40% tumour shows only 40% of
+#   the change, so the same loss looks shallower than in a pure sample.
+# ─────────────────────────────────────────────────────────────────
+def purity_of(sample):
+    """Each sample's tumour fraction, the same for every caller."""
+    return random.Random(f"{SEED}/purity/{sample}").uniform(0.35, 0.9)
+
+
+def log2_ratio(copies, purity):
+    """Expected log2 ratio for `copies` in a tumour of this purity (normal = 2)."""
+    mixed = purity * copies + (1 - purity) * 2          # tumour + normal cells
+    return math.log2(max(mixed, 0.01) / 2)              # 0 copies at 100% → avoid log2(0)
+
+
+def sample_profile(sample_calls):
+    """Copy number in stretches, from this sample's calls on ONE chromosome.
+
+    Each call moves the copy number by one (gain +1, loss −1). A FILTERED
+    call is drawn as a weak, subclonal change (±0.3), which is often why
+    a caller filters it: the signal is there but faint.
+
+    OVERLAPPING CALLS IN OPPOSITE DIRECTIONS
+      The demo's random events can overlap, e.g. a whole-chr7 gain with a
+      focal 7q loss inside it. Simply adding them (+1 −1 = 2 copies) would
+      make the focal loss invisible, under a call that says "loss". So in
+      each stretch the SHORTEST covering call sets the direction (a focal
+      event shows against its broad background), and only calls in that
+      direction move the copy number.
+
+    Returns [(start, end, copies), ...] covering only the called stretches;
+    anything else is 2.
+    """
+    edges = sorted({p for c in sample_calls for p in (c["start"], c["end"])})
+    pieces = []
+    for start, end in zip(edges, edges[1:]):
+        covering = [c for c in sample_calls if c["start"] <= start and end <= c["end"]]
+        copies = 2.0
+        if covering:
+            shortest = min(covering, key=lambda c: c["end"] - c["start"])
+            sign = 1 if shortest["direction"] == "gain" else -1
+            for c in covering:
+                if c["direction"] == shortest["direction"]:
+                    copies += sign * (1.0 if c["filter"] == "PASS" else 0.3)
+        pieces.append((start, end, max(0.0, copies)))
+    return pieces
+
+
+def write_sample_evidence(caller_id, chrom, sample, sample_calls, purity, noise):
+    """Bins + segments for one sample on one chromosome, as columnar JSON:
+
+        { sample_id, chrom, purity,
+          bins:     { start: [...], end: [...], log2: [...] },
+          segments: { start: [...], end: [...], log2: [...] } }
+    """
+    rng = random.Random(f"{SEED}/bins/{caller_id}/{sample}/{chrom}")
+    length = CHROM_LENGTHS[chrom]
+
+    # ── 1. Segments: the called stretches, plus normal (2 copies) in between
+    pieces = sample_profile(sample_calls)
+    segments = []
+    cursor = 0
+    for start, end, copies in pieces:
+        if start > cursor:
+            segments.append([cursor, start, 2.0])
+        segments.append([start, end, copies])
+        cursor = end
+    if cursor < length:
+        segments.append([cursor, length, 2.0])
+
+    # merge neighbours with the same copy number (they're one segment)
+    merged = []
+    for seg in segments:
+        if merged and merged[-1][2] == seg[2]:
+            merged[-1][1] = seg[1]
+        else:
+            merged.append(seg)
+
+    # ── 2. Bins: the true level at the bin's middle, plus noise
+    bins = {"start": [], "end": [], "log2": []}
+    for start in range(0, length, BIN_SIZE):
+        end = min(start + BIN_SIZE, length)
+        mid = (start + end) // 2
+        copies = next(c for s, e, c in merged if s <= mid < e)
+        value = log2_ratio(copies, purity) + rng.gauss(0, noise)
+        if rng.random() < 0.003:                       # the odd outlier bin
+            value += rng.choice([-1, 1]) * rng.uniform(1, 3)
+        bins["start"].append(start)
+        bins["end"].append(end)
+        bins["log2"].append(round(value, 3))
+
+    # ── 3. Segment level = mean of its bins (as a caller would report)
+    seg_cols = {"start": [], "end": [], "log2": []}
+    for start, end, copies in merged:
+        inside = [v for s, e, v in zip(bins["start"], bins["end"], bins["log2"])
+                  if start <= (s + e) // 2 < end]
+        level = sum(inside) / len(inside) if inside else log2_ratio(copies, purity)
+        seg_cols["start"].append(start)
+        seg_cols["end"].append(end)
+        seg_cols["log2"].append(round(level, 3))
+
+    folder = OUT_DIR / "samples" / caller_id / chrom
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{sample}.json").write_text(json.dumps(
+        {"sample_id": sample, "chrom": chrom, "purity": round(purity, 2),
+         "bins": bins, "segments": seg_cols},
+        separators=(",", ":")))
+
+
+def write_all_evidence(caller_id, profiled, calls, chroms):
+    """Evidence for EVERY profiled sample on the chosen chromosomes,
+    including samples with no calls there (they show a flat profile,
+    which is the point when another caller did call something)."""
+    by_key = defaultdict(list)
+    for c in calls:
+        by_key[(c["sample_id"], c["chrom"])].append(c)
+    for chrom in chroms:
+        for sample in profiled:
+            # noise differs per sample (DNA quality) and per caller
+            noise = random.Random(f"{SEED}/noise/{caller_id}/{sample}").uniform(0.12, 0.3)
+            write_sample_evidence(caller_id, chrom, sample, by_key[(sample, chrom)],
+                                  purity_of(sample), noise)
+
+
+# ═════════════════════════════════════════════════════════════════
 #  4. Write the files the page reads
 # ═════════════════════════════════════════════════════════════════
 def write_calls(caller_id, calls):
@@ -267,6 +425,21 @@ def write_calls(caller_id, calls):
 #  5. Main
 # ═════════════════════════════════════════════════════════════════
 def main():
+    parser = argparse.ArgumentParser(description="Make the synthetic copy-number demo.")
+    parser.add_argument("--bins", default=",".join(DEFAULT_BIN_CHROMS),
+                        help="chromosomes to write per-sample log2 bins for: "
+                             "'chr7,chr9', 'all' or 'none' (default: chr7)")
+    args = parser.parse_args()
+    if args.bins == "all":
+        bin_chroms = list(CHROM_LENGTHS)
+    elif args.bins == "none":
+        bin_chroms = []
+    else:
+        bin_chroms = [c.strip() for c in args.bins.split(",")]
+        unknown = [c for c in bin_chroms if c not in CHROM_LENGTHS]
+        if unknown:
+            parser.error(f"unknown chromosome(s): {', '.join(unknown)}")
+
     rng = random.Random(SEED)
     samples, truth = make_truth(rng)
 
@@ -301,18 +474,23 @@ def main():
         path.write_text(json.dumps({"caller": caller_id, "n_profiled": len(profiled),
                                     "chromosomes": rec}, separators=(",", ":")))
         write_calls(caller_id, calls)
+        write_all_evidence(caller_id, profiled, calls, bin_chroms)
         manifest["callers"].append({
             "id": caller_id, "label": label,
             "n_profiled": len(profiled), "n_failed": len(failed),
             "n_calls": len(calls),
             "recurrence": f"recurrence/{caller_id}.json",
             "calls": f"calls/{caller_id}/{{chrom}}.json",     # {chrom} is filled in by the page
+            # one sample's log2 bins + segments; may be missing (not generated)
+            "samples": f"samples/{caller_id}/{{chrom}}/{{sample}}.json",
         })
         n_intervals = sum(len(c["start"]) for c in rec.values())
         print(f"{label:7s} {len(profiled)} profiled, {len(calls)} calls, "
               f"{n_intervals} intervals → {path.name} ({path.stat().st_size // 1024} KB)  ✓ self-check")
 
     (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    if bin_chroms:
+        print(f"per-sample log2 bins for: {', '.join(bin_chroms)}  (gitignored)")
     print(f"wrote {OUT_DIR}")
 
 

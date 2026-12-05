@@ -133,7 +133,8 @@
    "n_failed": 6,
    "n_calls": 4067,
    "recurrence": "recurrence/cnvkit.json",
-   "calls": "calls/cnvkit/{chrom}.json"
+   "calls": "calls/cnvkit/{chrom}.json",
+   "samples": "samples/cnvkit/{chrom}/{sample}.json"
   },
   {
    "id": "dragen",
@@ -142,7 +143,8 @@
    "n_failed": 21,
    "n_calls": 3691,
    "recurrence": "recurrence/dragen.json",
-   "calls": "calls/dragen/{chrom}.json"
+   "calls": "calls/dragen/{chrom}.json",
+   "samples": "samples/dragen/{chrom}/{sample}.json"
   }
  ]
 }

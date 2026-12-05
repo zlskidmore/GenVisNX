@@ -249,3 +249,87 @@ export function membersAt(calls, pos, direction) {
   );
   return members;
 }
+
+
+// ═════════════════════════════════════════════════════════════════
+//  7. One sample's evidence: log2 bins and segments
+// ═════════════════════════════════════════════════════════════════
+//
+//  samples/<caller>/<chrom>/<sample>.json  (path pattern in the manifest)
+//
+//    { sample_id, chrom, purity,
+//      bins:     { start: [...], end: [...], log2: [...] },   the raw measurements
+//      segments: { start: [...], end: [...], log2: [...] } }  the caller's levels
+//
+//  These files are big, so a cohort may not have them for every
+//  chromosome (the demo only makes chr7 by default). A missing file is
+//  NOT an error: loadSample returns null and the page explains.
+// ─────────────────────────────────────────────────────────────────
+
+const sampleCache = new Map();
+const SAMPLE_CACHE_SIZE = 40;           // keep the last 40 samples in memory
+
+export function sampleUrl(manifest, callerId, chrom, sampleId) {
+  const caller = manifest.callers.find((c) => c.id === callerId);
+  if (!caller.samples) return null;                     // this cohort has no evidence files
+  const path = caller.samples.replace("{chrom}", chrom).replace("{sample}", encodeURIComponent(sampleId));
+  return new URL(path, manifest.baseUrl);
+}
+
+export async function loadSample(manifest, callerId, chrom, sampleId) {
+  const key = `${callerId}/${chrom}/${sampleId}`;
+  if (!sampleCache.has(key)) {
+    const url = sampleUrl(manifest, callerId, chrom, sampleId);
+    const promise = !url
+      ? Promise.resolve(null)
+      : fetch(url).then((r) => {
+          if (r.status === 404) return null;            // not generated: fine, say so
+          if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
+          return r.json();
+        });
+    sampleCache.set(key, promise);
+
+    // Forget the oldest entry once the cache is full (a Map keeps
+    // insertion order, so the first key is the oldest)
+    if (sampleCache.size > SAMPLE_CACHE_SIZE) {
+      sampleCache.delete(sampleCache.keys().next().value);
+    }
+  }
+  return sampleCache.get(key);
+}
+
+// The segment level at a position, or 0 if no segment covers it.
+// (Used to start a new sample's segments where the old ones were.)
+export function levelAt(segments, pos) {
+  if (!segments) return 0;
+  const i = lastStartAtOrBefore(segments.start, pos);
+  return i >= 0 && pos < segments.end[i] ? segments.log2[i] : 0;
+}
+
+// The bin nearest to a position (for the hover tooltip), or -1
+export function nearestBin(bins, pos) {
+  if (!bins || bins.start.length === 0) return -1;
+  const i = Math.max(0, lastStartAtOrBefore(bins.start, pos));
+  // pos is in bin i, or between bin i and bin i+1: pick the closer middle
+  const mid = (k) => (bins.start[k] + bins.end[k]) / 2;
+  if (i + 1 < bins.start.length && Math.abs(mid(i + 1) - pos) < Math.abs(mid(i) - pos)) return i + 1;
+  return i;
+}
+
+/**
+ * ↑ / ↓ through the list: the sample `step` rows away from `current`.
+ *
+ *   members  the list on screen (from membersAt)
+ *   step     −1 = previous (↑), +1 = next (↓)
+ *
+ * Stops at the ends (no wrapping, so you notice you've reached the
+ * last one). If `current` isn't in the list, ↓ starts at the top and
+ * ↑ at the bottom.
+ */
+export function neighbourSample(members, current, step) {
+  if (members.length === 0) return null;
+  const i = members.findIndex((m) => m.sample_id === current);
+  if (i === -1) return step > 0 ? members[0].sample_id : members[members.length - 1].sample_id;
+  const j = Math.min(members.length - 1, Math.max(0, i + step));
+  return members[j].sample_id;
+}
