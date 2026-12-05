@@ -116,10 +116,6 @@
     .overlay { fill: transparent; }
     .overlay.clickable { cursor: pointer; }
 
-    /* ── Selection marks in the plot ──────────────────────────── */
-    .selection .pin { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
-    .selection rect.step { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
-    .selection circle { fill: var(--ink); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
 
     /* ═════════════════════════════════════════════════════════════
        3. (cont.) Plot + readout side by side
@@ -164,7 +160,6 @@
     svg.track .chrom-name { fill: var(--ink-2); text-anchor: end; font-weight: 600; }
     svg.track .band-labels text { fill: var(--ink-3); text-anchor: middle; font-size: 10px; }
     svg.track .track-status { fill: var(--ink-3); text-anchor: end; font-size: 11px; }
-    svg.track .pin { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 
     /* genes: protein-coding in ink, lncRNA lighter */
     svg.track .gene .intron { stroke: var(--ink); stroke-width: 1; }
@@ -192,18 +187,23 @@
        ═════════════════════════════════════════════════════════════ */
     .samples-header { margin: 14px 0 6px; min-height: 1.4em; font-size: 14px; }
     .samples-header button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
+    /* Both / Losses / Gains: three buttons that act as one control */
+    .show-filter { display: inline-flex; margin-left: 10px; vertical-align: 1px; }
+    .show-filter button { margin: 0; border-radius: 0; }
+    .show-filter button:first-child { border-radius: 6px 0 0 6px; }
+    .show-filter button:last-child { border-radius: 0 6px 6px 0; }
+    .show-filter button + button { border-left: none; }
+    .show-filter button[aria-pressed="true"] { background: var(--surface-2); border-color: var(--ink-3); font-weight: 600; }
     .samples-header .small { font-size: 12px; margin-top: 2px; }
     .samples-panel { position: relative; width: 100%; user-select: none; }
     svg.samples { display: block; }
     .row-label { fill: var(--ink-3); font-size: 10px; text-anchor: end; }
     rect.call.gain { fill: var(--gain); }
     rect.call.loss { fill: var(--loss); }
-    rect.call { opacity: 0.4; shape-rendering: crispEdges; }
-    rect.call.covering { opacity: 1; }
+    rect.call { opacity: 0.9; shape-rendering: crispEdges; }
     rect.call.filtered { fill: none; stroke-width: 1; opacity: 0.7; }
     rect.call.gain.filtered { stroke: var(--gain); }
     rect.call.loss.filtered { stroke: var(--loss); }
-    svg.samples .pin { stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
     .hover-row { fill: var(--ink); opacity: 0.08; pointer-events: none; }
     .swatch.hollow { background: none; border: 1.5px solid var(--ink-2); }
     .overlay.pickable { cursor: pointer; }
@@ -225,7 +225,6 @@
     svg.log2 .called rect.filtered { fill: none; opacity: 0.8; stroke-dasharray: 3 3; }
     svg.log2 .called rect.gain.filtered { stroke: var(--gain); }
     svg.log2 .called rect.loss.filtered { stroke: var(--loss); }
-    svg.log2 .pin { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
     svg.log2 .hover-dot { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
     .dot-key { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); margin: 0 5px 1px 0; }
     .line-key { display: inline-block; width: 14px; height: 2px; background: var(--ink); margin: 0 5px 3px 8px; }

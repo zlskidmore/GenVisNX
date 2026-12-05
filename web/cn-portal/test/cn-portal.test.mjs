@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 
 import {
-  findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction, membersAt,
+  findRow, peakInRange, chromAt, niceCeil, cohortMaxFraction, membersAt, membersInWindow,
   levelAt, nearestBin, neighbourSample,
 } from "../js/data.js";
 import { reduceToPixels } from "../js/profile.js";
@@ -82,12 +82,12 @@ test("URL hash round trip", () => {
     chromosomes: [{ chrom: "chr7", length: 159345973, offset: 0 }],
   };
   const state = { caller: "dragen", chrom: "chr7", domain: [138500000, 142300000],
-                  selection: { direction: "loss", pos: 140312000 }, sample: null };
+                  show: "loss", sample: null };
   assert.deepEqual(hashToState(stateToHash(state), manifest), state);
 
   // Junk falls back to safe defaults
   assert.deepEqual(hashToState("#caller=nope&chr=chr99", manifest),
-                   { caller: "cnvkit", chrom: null, domain: null, selection: null, sample: null });
+                   { caller: "cnvkit", chrom: null, domain: null, show: "both", sample: null });
 });
 
 
@@ -145,6 +145,34 @@ test("membersAt: keeps every call of a member for drawing", () => {
   assert.deepEqual(a.calls, [0, 2]);
 });
 
+// ─────────────────────────────────────────────────────────────────
+//  membersInWindow: what the samples panel lists (web/cn-portal-window)
+// ─────────────────────────────────────────────────────────────────
+//  Same calls, plus D with a LOSS at [45, 55)
+const WINDOW_CALLS = {
+  sample_id: [...CALLS.sample_id, "D"],
+  start:     [...CALLS.start, 45],
+  end:       [...CALLS.end, 55],
+  direction: [...CALLS.direction, "loss"],
+  filter:    [...CALLS.filter, "PASS"],
+};
+const listed = (lo, hi, dirs) => membersInWindow(WINDOW_CALLS, lo, hi, dirs).map((m) => m.sample_id);
+
+test("membersInWindow: half-open overlap with the window", () => {
+  assert.deepEqual(listed(0, 10), []);               // A starts AT 10: no overlap with [0,10)
+  assert.deepEqual(listed(0, 11), ["A"]);
+  assert.deepEqual(listed(50, 60), ["D"]);           // B ends AT 50: out; C filtered: never listed
+  assert.deepEqual(listed(30, 31, ["gain"]), membersAt(WINDOW_CALLS, 30, "gain").map((m) => m.sample_id));
+});
+
+test("membersInWindow: losses listed above gains; direction filter", () => {
+  assert.deepEqual(listed(0, 100), ["D", "A", "B"]); // D's loss first, then gains by start
+  assert.deepEqual(listed(0, 100, ["gain"]), ["A", "B"]);
+  assert.deepEqual(listed(0, 100, ["loss"]), ["D"]);
+  const a = membersInWindow(WINDOW_CALLS, 0, 100).find((m) => m.sample_id === "A");
+  assert.deepEqual(a.inWindow, [0, 2]);              // one row, both of A's calls
+});
+
 // The key guarantee: for EVERY recurrence row in the demo, the number on
 // the plot equals the length of the sample list, at both ends of the row.
 for (const caller of manifest.callers) {
@@ -158,6 +186,9 @@ for (const caller of manifest.callers) {
           for (const pos of [cols.start[i], cols.end[i] - 1]) {
             assert.equal(membersAt(calls, pos, dir).length, cols[dir][i],
               `${chrom}:${pos} ${dir}`);
+            // a one-base-pair window must list exactly the same samples
+            assert.equal(membersInWindow(calls, pos, pos + 1, [dir]).length, cols[dir][i],
+              `window ${chrom}:${pos} ${dir}`);
             checked++;
           }
         }
@@ -209,7 +240,7 @@ test("URL hash: the sample round-trips, and odd values are ignored", () => {
   };
   const state = {
     caller: "cnvkit", chrom: "chr7", domain: [0, 159345973],
-    selection: { direction: "loss", pos: 140240213 }, sample: "S075",
+    show: "both", sample: "S075",
   };
   const hash = stateToHash(state);
   assert.match(hash, /&s=S075$/);

@@ -292,6 +292,11 @@ plot still selects a gain/loss. The new track shows a cytoband ideogram (UCSC) t
 morphs into genes (GENCODE v50 basic GTF, converted by `web/cn-portal/tools/make_annotation.py`,
 which also reads GFF3) as you zoom in. Scroll-zoom and drag-pan were removed.
 
+**Samples follow the window (2026-12-05, `web/cn-portal-window`):** click-to-select was
+removed. The samples panel now lists every sample with a counted call in the visible
+window (losses, gains or both) and updates as you zoom. The exact per-position check
+(plot count == list length) is kept in the tests, using one-base-pair windows.
+
 ---
 
 ## 8. Assumptions that need representative files

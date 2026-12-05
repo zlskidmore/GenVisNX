@@ -1,24 +1,27 @@
 // ═════════════════════════════════════════════════════════════════
-//  samples-panel.js · The samples behind the selected peak
+//  samples-panel.js · The samples with calls in the visible window
 // ═════════════════════════════════════════════════════════════════
 //
 //  WHAT IT SHOWS
-//    One row per sample that reported a gain (or loss) at the selected
-//    position. Each row draws that sample's calls in that direction along
-//    the SAME x-axis as the plot above:
+//    One row per sample with at least one COUNTED gain or loss inside
+//    the window you're looking at. Each row draws that sample's calls on
+//    the SAME x-axis as the plot above, so you see where each sample's
+//    segments start and end:
 //
-//        ────■■■■■■■■■■■■■■■■■■────────   S017   broad loss
-//        ──────────■■■■■│■■──────────────   S203   focal loss
-//        ───────────■■■■│■■■■■■■■■■■■■■■   S118   different breakpoint
-//                       ↑ selected position
+//        ──■■■■■■■■■■■■■■■■■■■■■■────────   S017   broad loss
+//        ──────────■■■■■■■■──────────────   S203   focal loss
+//        ───────────■■■■■■■■■■■■■■■■■■■■■   S118   different breakpoint
+//        ─────────────────■■■■■■──────────   S044   a gain (red)
 //
-//      solid bar      the call that covers the selected position
-//      lighter bar    the same sample's other calls in this direction
-//      outlined bar   a FILTERED call (shown, never counted)
+//      blue / red bar   a counted loss / gain
+//      outlined bar     a FILTERED call (shown, never counted)
 //
-//    Rows are sorted by where the covering call starts, then ends, so
-//    a shared focal event lines up as a column and broad events with
-//    different breakpoints form a staircase.
+//    Losses are listed above gains; within each, rows are sorted by where
+//    the sample's first call in the window starts, then ends. Shared
+//    breakpoints line up as a column; broad events form a staircase.
+//
+//    ZOOM IN AND THE LIST NARROWS: only samples with calls in the new
+//    window stay (main.js recomputes the list once the window settles).
 //
 //  LINKED TO THE PLOT
 //    • x-axis: the plot calls drawWindow({ x }) on EVERY frame it draws
@@ -31,7 +34,7 @@
 //    chosen row gets a highlight band that slides with it.
 //
 //  D3 TRANSITIONS
-//    When the selection changes, rows are joined BY SAMPLE ID. A sample
+//    When the list changes, rows are joined BY SAMPLE ID. A sample
 //    that's in both the old and new list slides to its new row; new
 //    samples fade in; samples that dropped out fade away.
 // ═════════════════════════════════════════════════════════════════
@@ -46,7 +49,7 @@ import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 const MARGIN = { top: 8, right: 16, bottom: 8, left: 52 };
 const MAX_HEIGHT = 420;      // rows shrink to fit, rather than scroll
 const ROW_MAX = 14;          // px per row, at most…
-const ROW_MIN = 3;           // …and at least
+const ROW_MIN = 2;           // …and at least (a whole chromosome can list 200+ samples)
 const LABEL_MIN_ROW = 11;    // only label rows tall enough to read
 const DURATION = 500;
 
@@ -64,18 +67,17 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
   const chosenBand = chosenRow.append("rect").attr("class", "band");
   const chosenMark = chosenRow.append("rect").attr("class", "mark");
   const gRows = svg.append("g").attr("class", "rows");
-  const pin = svg.append("line").attr("class", "pin");
   const hoverRow = svg.append("rect").attr("class", "hover-row").style("display", "none");
   const overlay = svg.append("rect").attr("class", "overlay pickable");
 
-  let data = null;        // { chromInfo, calls, members, direction, pos }
+  let data = null;        // { chromInfo, calls, members }
   let x = null;           // the plot's current x-scale (genome bp → px)
   let layout = null;      // { width, rowH, height }
   let chosen = null;      // sample id whose evidence is open, or null
 
 
   // ═══════════════════════════════════════════════════════════════
-  //  2. setData: a new selection (or null to clear)
+  //  2. setData: a new list (or null to hide)
   // ═══════════════════════════════════════════════════════════════
   function setData(next) {
     data = next;
@@ -131,22 +133,22 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
       .style("display", rowH >= LABEL_MIN_ROW ? null : "none")
       .text((m) => m.sample_id);
 
-    // ── 2d. The bars: one per call of this sample in this direction ─
-    //    Each bar keeps its OWN start/end. (It used to look them up by
-    //    index in data.calls, but rows that are still fading out after a
-    //    caller switch would then read the NEW caller's calls → NaN.)
-    const { calls, direction } = data;
+    // ── 2d. The bars: one per call of this sample (listed directions) ─
+    //    Each bar keeps its OWN start/end/direction. (Looking them up by
+    //    index in data.calls breaks for rows still fading out after a
+    //    caller switch: they'd read the NEW caller's calls → NaN.)
+    const { calls } = data;
     rows.select("g.bars")
       .selectAll("rect")
       .data((m) => m.calls.map((i) => ({
         i,
         start: calls.start[i],
         end: calls.end[i],
-        covering: m.covering.includes(i),
+        direction: calls.direction[i],
         filtered: !(calls.filter[i] === null || calls.filter[i] === "PASS"),
       })), (d) => d.i)
       .join("rect")
-      .attr("class", (d) => `call ${direction}${d.covering ? " covering" : ""}${d.filtered ? " filtered" : ""}`)
+      .attr("class", (d) => `call ${d.direction}${d.filtered ? " filtered" : ""}`)
       .attr("y", rowH > 4 ? 1 : 0)
       .attr("height", rowH > 4 ? rowH - 2 : rowH - 0.5);
 
@@ -193,18 +195,10 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
   }
 
   function positionBars() {
-    const { chromInfo, pos } = data;
-    const toPx = (bp) => x(chromInfo.offset + bp);
-
+    const toPx = (bp) => x(data.chromInfo.offset + bp);
     gRows.selectAll("rect.call")
       .attr("x", (d) => toPx(d.start))
       .attr("width", (d) => Math.max(1, toPx(d.end) - toPx(d.start)));
-
-    const px = toPx(pos);
-    pin
-      .attr("x1", px).attr("x2", px)
-      .attr("y1", 0).attr("y2", layout.height)
-      .style("display", px < MARGIN.left || px > layout.width - MARGIN.right ? "none" : null);
   }
 
 
@@ -223,22 +217,22 @@ export function createSamplesPanel(container, tooltip, { onPick } = {}) {
       .attr("x", 0).attr("width", layout.width)
       .attr("y", MARGIN.top + index * layout.rowH).attr("height", layout.rowH);
 
-    // List this sample's calls in this direction
-    const { calls, chromInfo, direction } = data;
+    // List this sample's calls on the chromosome
+    const { calls, chromInfo } = data;
     const lines = member.calls.map((i) => {
       const filtered = !(calls.filter[i] === null || calls.filter[i] === "PASS");
-      const note = member.covering.includes(i)
-        ? "covers the selection"
-        : filtered ? `${calls.filter[i]}: filtered, not counted` : "";
+      const note = filtered
+        ? `${calls.filter[i]}: filtered, not counted`
+        : member.inWindow.includes(i) ? "in view" : "";
       return `<div class="row${filtered ? " muted" : ""}">
-        <span class="swatch ${direction}${filtered ? " hollow" : ""}"></span>
-        ${chromInfo.chrom}:${mb(calls.start[i])}–${mb(calls.end[i])} Mb
+        <span class="swatch ${calls.direction[i]}${filtered ? " hollow" : ""}"></span>
+        ${calls.direction[i]} ${chromInfo.chrom}:${mb(calls.start[i])}–${mb(calls.end[i])} Mb
         <span class="muted">${note ? "· " + note : ""}</span></div>`;
     });
 
     tooltip.innerHTML = `
       <div class="title">${member.sample_id}</div>
-      <div class="muted">${direction} calls on ${chromInfo.chrom}</div>
+      <div class="muted">calls on ${chromInfo.chrom}</div>
       ${lines.join("")}
       <div class="hint">Click to see this sample's log2 evidence.</div>`;
     tooltip.hidden = false;

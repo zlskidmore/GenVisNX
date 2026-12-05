@@ -179,10 +179,11 @@ export function chromosomePeaks(recurrence, chromosomes) {
 //  calls/<caller>/<chrom>.json holds EVERY call on one chromosome,
 //  columnar:  { sample_id, start, end, direction, filter }  (all arrays)
 //
-//  "Which samples make up the peak at this position?" is answered from
-//  these ORIGINAL calls, not from the recurrence counts. The two are
-//  computed independently, so if they ever disagree, something is wrong,
-//  and the page says so (see main.js).
+//  The samples panel lists the samples with a call in the VISIBLE WINDOW
+//  (membersInWindow, below). membersAt answers "who covers exactly this
+//  position?". The page no longer asks that, but the tests use it to
+//  cross-check the recurrence file against the original calls at every
+//  step: the two are computed independently and must agree.
 // ─────────────────────────────────────────────────────────────────
 
 const callsCache = new Map();
@@ -374,4 +375,64 @@ export async function loadAnnotation(manifest, chrom) {
     annotationFile(manifest, "info.json"),
   ]);
   return { bands: cytobands?.[chrom] ?? null, genes, info };
+}
+
+
+
+/**
+ * The samples with at least one COUNTED call overlapping the window
+ * [lo, hi), in the chosen direction(s). This is what the samples panel
+ * lists, and it changes as you zoom and move.
+ *
+ *   directions  ["gain", "loss"], ["gain"] or ["loss"]
+ *
+ *   overlaps means  start < hi  and  end > lo   (half-open on both)
+ *
+ *        lo                    hi
+ *        [─────── window ───────)
+ *     ■■■■■■■             ■■■■■■■■■■■     both overlap
+ *                                 ■■■■   starts at hi → doesn't
+ *
+ * Returns one entry per sample, sorted so similar breakpoints sit
+ * together:  [{ sample_id, inWindow: [indices], calls: [indices] }, ...]
+ *
+ *   inWindow  the counted calls overlapping the window
+ *   calls     ALL of the sample's calls in these directions on the
+ *             chromosome, filtered ones included (drawn outlined)
+ */
+export function membersInWindow(calls, lo, hi, directions = ["gain", "loss"]) {
+  const wanted = new Set(directions);
+
+  // ── 1. Who has a counted call in the window? ────────────────
+  const inWindow = new Map();                    // sample_id → [indices]
+  for (let i = 0; i < calls.start.length; i++) {
+    if (!isCounted(calls, i) || !wanted.has(calls.direction[i])) continue;
+    if (calls.start[i] < hi && calls.end[i] > lo) {
+      const id = calls.sample_id[i];
+      if (!inWindow.has(id)) inWindow.set(id, []);
+      inWindow.get(id).push(i);
+    }
+  }
+
+  // ── 2. All of their calls in these directions (for drawing) ──
+  const members = [...inWindow.keys()].map((id) => ({ sample_id: id, inWindow: inWindow.get(id), calls: [] }));
+  const byId = new Map(members.map((m) => [m.sample_id, m]));
+  for (let i = 0; i < calls.start.length; i++) {
+    const m = byId.get(calls.sample_id[i]);
+    if (m && wanted.has(calls.direction[i])) m.calls.push(i);
+  }
+
+  // ── 3. Sort: losses above gains, then by where the first call in
+  //       the window starts, then where it ends. Shared breakpoints
+  //       line up as a column; broad events form a staircase.
+  const firstIn = (m) => m.inWindow.reduce((best, i) => (calls.start[i] < calls.start[best] ? i : best));
+  const order = { loss: 0, gain: 1 };
+  members.sort((a, b) => {
+    const ia = firstIn(a), ib = firstIn(b);
+    return order[calls.direction[ia]] - order[calls.direction[ib]] ||
+      calls.start[ia] - calls.start[ib] ||
+      calls.end[ia] - calls.end[ib] ||
+      a.sample_id.localeCompare(b.sample_id);
+  });
+  return members;
 }

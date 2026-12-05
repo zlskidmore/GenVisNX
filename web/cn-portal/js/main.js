@@ -10,7 +10,7 @@
 //    recurrence-plot.js  the D3 drawing, hover, click (select) and animation
 //    chrom-track.js      the chromosome sub-plot: ideogram → genes, drag to zoom
 //    track-layout.js     the track's maths (pure, tested)
-//    samples-panel.js    the samples behind a clicked peak (shares the x-axis)
+//    samples-panel.js    the samples with calls in the visible window (shares the x-axis)
 //    log2-panel.js       one sample's log2 bins + segments (shares the x-axis)
 //
 //  HOW A CHANGE FLOWS
@@ -23,7 +23,7 @@
 
 import {
   manifestUrl, loadManifest, loadRecurrence, loadCalls,
-  cohortMaxFraction, niceCeil, chromosomePeaks, findRow, membersAt,
+  cohortMaxFraction, niceCeil, chromosomePeaks, peakInRange, membersInWindow,
   loadSample, neighbourSample, loadAnnotation,
 } from "./data.js";
 import { createStore, stateToHash, hashToState } from "./state.js";
@@ -113,7 +113,6 @@ async function main() {
 
   const plot = createRecurrencePlot(el.chart, el.readout, {
     onChooseChrom: (chrom) => openChrom(chrom),
-    onSelect: (selection) => store.set({ selection }),
     // every frame the plot draws, everything below follows the same x-axis
     onFrame: (frame) => {
       track.drawWindow(frame);
@@ -122,26 +121,26 @@ async function main() {
     },
   });
 
-  // Opening (or leaving) a chromosome clears the selection and the sample
+  // Opening (or leaving) a chromosome closes the sample
   function openChrom(chrom) {
-    if (!chrom) return store.set({ chrom: null, domain: null, selection: null, sample: null });
+    if (!chrom) return store.set({ chrom: null, domain: null, sample: null });
     const info = manifest.chromosomes.find((c) => c.chrom === chrom);
-    store.set({ chrom, domain: [0, info.length], selection: null, sample: null });
+    store.set({ chrom, domain: [0, info.length], sample: null });
   }
 
   // ── 2e. Controls → store ───────────────────────────────────────
   el.caller.addEventListener("change", () => store.set({ caller: el.caller.value }));
   el.view.addEventListener("change", () => openChrom(el.view.value || null));
   el.back.addEventListener("click", () => openChrom(null));
-  // Reset zoom keeps the selection: it only changes the window
+  // Reset zoom keeps the open sample: it only changes the window
   el.reset.addEventListener("click", () => {
     const info = manifest.chromosomes.find((c) => c.chrom === store.get().chrom);
     store.set({ domain: [0, info.length] });
   });
 
   // ── Keyboard ───────────────────────────────────────────────────
-  //   Esc  steps back one level: sample → selection → whole genome
-  //   ↑ ↓  previous / next sample in the list (zoom and selection stay)
+  //   Esc  steps back one level: sample → whole genome
+  //   ↑ ↓  previous / next sample in the list (the zoom stays)
   document.addEventListener("keydown", (event) => {
     // leave the keys alone while a dropdown or button has focus
     if (event.target.closest?.("select, input, textarea")) return;
@@ -149,7 +148,6 @@ async function main() {
 
     if (event.key === "Escape") {
       if (state.sample) store.set({ sample: null });
-      else if (state.selection) store.set({ selection: null });
       else if (state.chrom) openChrom(null);
       return;
     }
@@ -184,23 +182,31 @@ async function main() {
   //     yes  opening a chromosome, a brushed range, Back/Forward, Reset zoom, new caller
   //     no   dragging the overview box ("replace": it follows your hand),
   //          window resizes, and the very first draw
+  //
+  //   We also pass on whether EVERY change since the last draw was a
+  //   "replace" (dragging the overview box). The samples list waits for
+  //   those to settle; anything else redraws it straight away.
   let frame = null;
   let animateNext = false;
+  let onlyReplaces = true;
   const scheduleRender = (_state, _previous, how) => {
     if (how === "push" || how === "none") animateNext = true;
+    if (how !== "replace") onlyReplaces = false;
     if (frame === null) {
       frame = requestAnimationFrame(() => {
         frame = null;
         const animate = animateNext;
+        const how = onlyReplaces ? "replace" : "jump";
         animateNext = false;
-        render({ animate });
+        onlyReplaces = true;
+        render({ animate, how });
       });
     }
   };
   store.subscribe(scheduleRender);
   new ResizeObserver(() => scheduleRender()).observe(el.chart);
 
-  async function render({ animate = false } = {}) {
+  async function render({ animate = false, how = "none" } = {}) {
     const state = store.get();
     const caller = manifest.callers.find((c) => c.id === state.caller);
     const recurrence = await loadRecurrence(manifest, state.caller);
@@ -217,7 +223,7 @@ async function main() {
     plot.update(state, data, { animate });
     renderControls(state);
     renderText(state, caller, data);
-    await renderSamples(state, caller, data);
+    await renderSamples(state, caller, data, how);
     await renderEvidence(state, caller);
   }
 
@@ -237,20 +243,19 @@ async function main() {
       track.setData(null);
       return;
     }
-    const pos = state.selection?.pos ?? null;
-    const key = `${state.chrom}|${pos}|${el.track.clientWidth}`;
+    const key = `${state.chrom}|${el.track.clientWidth}`;
     if (key === shownTrackKey) return;
     shownTrackKey = key;
 
     const chromInfo = manifest.chromosomes.find((c) => c.chrom === state.chrom);
     const loaded = annotationFor.get(state.chrom);
-    track.setData({ chromInfo, pos, ...(loaded ?? { bands: null, genes: null, genesMissing: false }) });
+    track.setData({ chromInfo, ...(loaded ?? { bands: null, genes: null, genesMissing: false }) });
     if (loaded) return;
 
     loadAnnotation(manifest, state.chrom).then((annotation) => {
       const entry = { bands: annotation.bands, genes: annotation.genes, genesMissing: !annotation.genes };
       annotationFor.set(state.chrom, entry);
-      if (shownTrackKey === key) track.setData({ chromInfo, pos, ...entry });
+      if (shownTrackKey === key) track.setData({ chromInfo, ...entry });
       renderSource(annotation.info);
     }).catch((error) => console.error(error));
   }
@@ -266,64 +271,86 @@ async function main() {
 
 
   // ─────────────────────────────────────────────────────────────
-  //  2h. The samples behind the selection
+  //  2h. The samples with calls in the visible window
   //
-  //   The count on the plot comes from the recurrence file. The list
-  //   comes from the original calls. They're computed separately, so
-  //   we compare them every time: if they ever differ, say so loudly
-  //   rather than show a list that doesn't match the number.
+  //   The list is recomputed when the WINDOW changes. Two kinds:
+  //     • a jump (drag a range on the track, Reset zoom): straight away,
+  //       so the rows slide while the plot animates to the same window;
+  //     • dragging the overview box (many tiny "replace" steps): once
+  //       you pause for SETTLE_MS, so rows don't reshuffle every pixel.
+  //
+  //   A sanity check, as before, but for a window: the plot's highest
+  //   step in the window counts samples covering ONE position, so it can
+  //   never be more than the samples with a call ANYWHERE in the window.
   // ─────────────────────────────────────────────────────────────
-  let shownSelectionKey = null;
+  const SETTLE_MS = 150;
+  let shownSamplesKey = null;
   let shownMembers = [];          // the list on screen (for ↑ / ↓)
+  let settleTimer = null;
 
-  async function renderSamples(state, caller, data) {
-    const sel = state.chrom ? state.selection : null;
-    const key = sel && `${state.caller}|${state.chrom}|${sel.direction}|${sel.pos}|${el.samples.clientWidth}`;
-    if (key === shownSelectionKey && key !== null) return;     // nothing new (e.g. just zooming)
-    shownSelectionKey = key;
-
-    if (!sel) {
-      shownMembers = [];
-      samplesPanel.setData(null);
-      el.samplesHeader.innerHTML = state.chrom
-        ? `<span class="muted">Click a gain (above the line) or a loss (below it) to list the samples behind it.</span>`
-        : "";
+  function renderSamples(state, caller, data, how) {
+    clearTimeout(settleTimer);
+    if (how === "replace") {
+      settleTimer = setTimeout(() => drawSamples(store.get(), caller, data), SETTLE_MS);
       return;
     }
+    return drawSamples(state, caller, data);
+  }
+
+  async function drawSamples(state, caller, data) {
+    if (!state.chrom) {
+      shownSamplesKey = null;
+      shownMembers = [];
+      samplesPanel.setData(null);
+      el.samplesHeader.innerHTML = "";
+      return;
+    }
+    const [lo, hi] = state.domain;
+    const key = `${state.caller}|${state.chrom}|${lo}|${hi}|${state.show}|${el.samples.clientWidth}`;
+    if (key === shownSamplesKey) return;                        // nothing new
+    shownSamplesKey = key;
 
     const chromInfo = manifest.chromosomes.find((c) => c.chrom === state.chrom);
     const calls = await loadCalls(manifest, state.caller, state.chrom);
-    if (key !== shownSelectionKey) return;                      // a newer selection arrived meanwhile
+    if (key !== shownSamplesKey) return;                        // the window moved on meanwhile
 
-    const members = membersAt(calls, sel.pos, sel.direction);
+    const directions = state.show === "both" ? ["loss", "gain"] : [state.show];
+    const members = membersInWindow(calls, lo, hi, directions);
     shownMembers = members;
 
-    // ── The check: plotted count vs. length of the list ──────────
+    // ── How many in each direction, and the plot's peak in the window ─
     const cols = data.recurrence.chromosomes[state.chrom];
-    const row = findRow(cols, sel.pos);
-    const plotted = row >= 0 ? cols[sel.direction][row] : 0;
     const n = caller.n_profiled;
-    const mismatch = plotted !== members.length;
-    if (mismatch) {
-      console.error(`Count mismatch at ${state.chrom}:${sel.pos} ${sel.direction}: plot=${plotted}, list=${members.length}`);
+    const parts = [];
+    let mismatch = null;
+    for (const dir of directions) {
+      const listed = members.filter((m) => m.inWindow.some((i) => calls.direction[i] === dir)).length;
+      const peak = peakInRange(cols, dir, lo, hi);
+      if (peak.n > listed) mismatch = `${dir}: plot peak ${peak.n} > ${listed} listed`;
+      parts.push(`<span class="${dir}-text">${listed} with a ${dir}</span>` +
+        (peak.n ? ` <span class="muted">(at most ${peak.n} at one position)</span>` : ""));
+    }
+    if (mismatch) console.error(`Count check failed in ${state.chrom}:${lo}-${hi}: ${mismatch}`);
+
+    // ── The header: the counts, the filter, the legend ─────────────
+    const button = (value, label) =>
+      `<button type="button" data-show="${value}" aria-pressed="${state.show === value}">${label}</button>`;
+    el.samplesHeader.innerHTML = `
+      <b>${members.length}/${n} samples</b> (${pct(members.length / n)}) have a call in
+      <b>${state.chrom}:${mbRange(lo, hi)}</b>: ${parts.join(", ")}
+      <span class="show-filter" role="group" aria-label="Which calls to list">
+        ${button("both", "Both")}${button("loss", "Losses")}${button("gain", "Gains")}
+      </span>
+      ${mismatch ? `<div class="error">The plot shows more samples at one position than are listed. Please report this.</div>` : ""}
+      <div class="muted small">Each row is one sample; bars are its calls on ${state.chrom}
+        (<span class="swatch loss"></span>loss, <span class="swatch gain"></span>gain,
+        <span class="swatch hollow"></span>filtered, not counted). Zoom on the chromosome track to narrow the list.
+        Click a row for that sample's log2 evidence.</div>`;
+    for (const b of el.samplesHeader.querySelectorAll("[data-show]")) {
+      b.addEventListener("click", () => store.set({ show: b.dataset.show }));
     }
 
-    const where = `${state.chrom}:${sel.pos.toLocaleString()}`;
-    const step = row >= 0
-      ? `<span class="muted"> · the same ${members.length} cover ${mbRange(cols.start[row], cols.end[row])}</span>`
-      : "";
-    el.samplesHeader.innerHTML = `
-      <b>${members.length}/${n} samples</b> reported a
-      <span class="${sel.direction}-text">${sel.direction}</span> at <b>${where}</b>
-      (${pct(members.length / n)})${step}
-      <button id="clear-selection" type="button">Clear (Esc)</button>
-      ${mismatch ? `<div class="error">The plot says ${plotted} but ${members.length} samples were found. Please report this.</div>` : ""}
-      <div class="muted small">Each row is one sample; bars are its ${sel.direction} calls on ${state.chrom}.
-        Solid = covers the selected position, lighter = its other ${PLURAL[sel.direction]}, outlined = filtered (not counted).</div>`;
-    el.samplesHeader.querySelector("#clear-selection")
-      .addEventListener("click", () => store.set({ selection: null }));
-
-    samplesPanel.setData({ chromInfo, calls, members, direction: sel.direction, pos: sel.pos });
+    samplesPanel.setData(members.length ? { chromInfo, calls, members } : null);
   }
 
 
@@ -337,9 +364,8 @@ async function main() {
 
   async function renderEvidence(state, caller) {
     const sampleId = state.chrom ? state.sample : null;
-    const pos = state.selection?.pos ?? null;
     const key = sampleId &&
-      `${state.caller}|${state.chrom}|${sampleId}|${pos}|${shownSelectionKey}|${el.evidence.clientWidth}`;
+      `${state.caller}|${state.chrom}|${sampleId}|${shownSamplesKey}|${el.evidence.clientWidth}`;
     samplesPanel.setChosen(sampleId);
     if (key === shownEvidenceKey && key !== null) return;
     const sampleChanged = sampleId !== shownEvidenceKey?.split("|")[2];
@@ -347,7 +373,7 @@ async function main() {
 
     if (!sampleId) {
       log2Panel.setData(null);
-      el.evidenceHeader.innerHTML = state.selection && shownMembers.length
+      el.evidenceHeader.innerHTML = state.chrom && shownMembers.length
         ? `<span class="muted">Click a sample's row to see its log2 evidence.</span>`
         : "";
       return;
@@ -396,7 +422,7 @@ async function main() {
           <span class="swatch gain"></span><span class="swatch loss"></span>shading = ${sampleId}'s own calls
           <span class="swatch hollow"></span>filtered.
           The scale is fixed at −2…+2 for every sample; ▲▼ = off the scale.</div>`;
-      log2Panel.setData({ chromInfo, evidence, sampleId, calls, pos });
+      log2Panel.setData({ chromInfo, evidence, sampleId, calls });
     }
     el.evidenceHeader.querySelector("#close-sample")
       .addEventListener("click", () => store.set({ sample: null }));
@@ -421,7 +447,7 @@ async function main() {
     el.reset.hidden = state.chrom === null;
     el.hint.textContent = state.chrom === null
       ? "Hover for exact values. Click a chromosome to open it."
-      : "Click a gain or loss to list its samples, then a sample to see its evidence. Drag across the chromosome under the plot to zoom; drag its small box to move. Esc steps back.";
+      : "Drag across the chromosome under the plot to zoom; drag its small box to move. The samples below follow the window. Esc steps back.";
   }
 
   function renderText(state, caller, data) {

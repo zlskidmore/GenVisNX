@@ -9,8 +9,7 @@
 //        caller: "cnvkit",            which caller's calls are counted
 //        chrom:  "chr7" | null,       null = whole-genome view
 //        domain: [start, end] | null, visible window on that chromosome (bp)
-//        selection: { pos, direction }  the question being asked:
-//                   | null               "who has a <direction> at <pos>?"
+//        show:   "both" | "gain" | "loss"   which calls the samples panel lists
 //        sample: "S075" | null        whose log2 evidence is open
 //      }
 //
@@ -19,15 +18,13 @@
 //    dropdown, zooming, the Back button) calls store.set({...}).
 //    Then all subscribers redraw.
 //
-//    The selection is a POSITION, not pixels: zooming and panning never
-//    change the question, only how it's drawn.
-//
-//    The sample is separate from the selection: you can pick another
-//    peak and keep looking at the same sample's evidence.
+//    The samples panel lists the samples with calls in the visible
+//    window, so the window (domain) IS the question: zoom in and the
+//    list narrows to the samples with calls there.
 //
 //  THE URL
 //    The state is also written into the address bar, e.g.
-//      #caller=cnvkit&chr=chr7&x=138.500-142.300&sel=loss@140312000&s=S075
+//      #caller=cnvkit&chr=chr7&x=138.500-142.300&show=loss&s=S075
 //    so a link reopens the exact view, and Back/Forward work.
 //    (x is in Mb with 3 decimals, i.e. to the nearest kb)
 // ═════════════════════════════════════════════════════════════════
@@ -72,10 +69,7 @@ export function stateToHash(state) {
       const [a, b] = state.domain;
       parts.push(`x=${(a / MB).toFixed(3)}-${(b / MB).toFixed(3)}`);
     }
-    if (state.selection) {
-      // exact base pair, so a shared link asks exactly the same question
-      parts.push(`sel=${state.selection.direction}@${state.selection.pos}`);
-    }
+    if (state.show && state.show !== "both") parts.push(`show=${state.show}`);   // "both" is the default
     if (state.sample) parts.push(`s=${encodeURIComponent(state.sample)}`);
   }
   return "#" + parts.join("&");
@@ -92,7 +86,7 @@ export function hashToState(hash, manifest) {
 
   // ── chromosome ───────────────────────────────────────────────
   const chromInfo = manifest.chromosomes.find((c) => c.chrom === params.get("chr"));
-  if (!chromInfo) return { caller, chrom: null, domain: null, selection: null, sample: null };
+  if (!chromInfo) return { caller, chrom: null, domain: null, show: "both", sample: null };
 
   // ── window (default: the whole chromosome) ───────────────────
   let domain = [0, chromInfo.length];
@@ -100,15 +94,12 @@ export function hashToState(hash, manifest) {
   if (x && x.length === 2 && x.every(Number.isFinite) && x[0] < x[1]) {
     domain = [Math.max(0, x[0]), Math.min(chromInfo.length, x[1])];
   }
-  // ── selection, e.g. "loss@140312000" ─────────────────────────
-  let selection = null;
-  const match = /^(gain|loss)@(\d+)$/.exec(params.get("sel") ?? "");
-  if (match && Number(match[2]) < chromInfo.length) {
-    selection = { direction: match[1], pos: Number(match[2]) };
-  }
+  // ── which calls to list: both (default), gain or loss ───────
+  const show = ["gain", "loss"].includes(params.get("show")) ? params.get("show") : "both";
+
   // ── sample, e.g. "S075" (letters, digits, . _ - only) ─────────
   const sampleParam = params.get("s");
   const sample = sampleParam && /^[\w.-]+$/.test(sampleParam) ? sampleParam : null;
 
-  return { caller, chrom: chromInfo.chrom, domain, selection, sample };
+  return { caller, chrom: chromInfo.chrom, domain, show, sample };
 }

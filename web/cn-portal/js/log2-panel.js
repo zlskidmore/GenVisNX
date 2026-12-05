@@ -9,9 +9,9 @@
 //       +2 ┤                                              ▲ clipped bin
 //       +1 ┤
 //        0 ┼·.·:·.·:·.·:·.·━━━━━━━━━━━━·:·.·:·.·:·.·:·.·:·   ← segment ≈ 0
-//       −1 ┤             ·:·.·:·.·:·.·              │
-//          └─────────────[  loss call  ]────────────┼────
-//                        ━━━━━━━━━━━━━━  segment    selected position
+//       −1 ┤             ·:·.·:·.·:·.·
+//          └─────────────[  loss call  ]─────────────────
+//                        ━━━━━━━━━━━━━━  segment
 //
 //      dots       bins: read depth vs. a reference, as log2 (0 = normal)
 //      lines      segments: the caller's level for each stretch
@@ -74,11 +74,10 @@ export function createLog2Panel(container, tooltip) {
   const gSegments = svg.append("g").attr("class", "segments").attr("clip-path", `url(#${clipId})`);
   const gYAxis = svg.append("g").attr("class", "axis y");
   const gXAxis = svg.append("g").attr("class", "axis x");
-  const pin = svg.append("line").attr("class", "pin");
   const hoverDot = svg.append("circle").attr("class", "hover-dot").attr("r", 4).style("display", "none");
   const overlay = svg.append("rect").attr("class", "overlay");
 
-  let data = null;         // { chromInfo, evidence, sampleId, calls, pos }
+  let data = null;         // { chromInfo, evidence, sampleId, calls }
   let previous = null;     // the sample shown before, for the cross-fade
   let fade = 1;            // 0 → 1 while cross-fading
   let x = null;            // the plot's x-scale (genome bp → px)
@@ -185,7 +184,6 @@ export function createLog2Panel(container, tooltip) {
     drawCalls();
     drawSegmentsX();
     drawXAxis();
-    drawPin();
     drawBins();
   }
 
@@ -313,7 +311,7 @@ export function createLog2Panel(container, tooltip) {
 
 
   // ─────────────────────────────────────────────────────────────
-  //  3d. Axes, gridlines, and the selected position
+  //  3d. Axes and gridlines
   // ─────────────────────────────────────────────────────────────
   function drawYAxis() {
     const ticks = [-2, -1, 0, 1, 2];
@@ -342,15 +340,6 @@ export function createLog2Panel(container, tooltip) {
       .attr("transform", `translate(0,${size.bottom})`)
       .call(d3.axisBottom(local).tickValues(ticks).tickFormat((v) => mb(v, digits)).tickSizeOuter(0));
   }
-
-  function drawPin() {
-    const px = data.pos === null ? null : toPx(data.pos);
-    pin
-      .attr("x1", px).attr("x2", px)
-      .attr("y1", size.top).attr("y2", size.bottom)
-      .style("display", px === null || px < size.left || px > size.right ? "none" : null);
-  }
-
 
   // ═══════════════════════════════════════════════════════════════
   //  4. Hover: the nearest bin, its segment, and the call there

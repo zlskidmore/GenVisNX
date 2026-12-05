@@ -93,11 +93,10 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
   const dtOutline = gDetail.append("rect").attr("class", "outline");
   const gBandLabels = gDetail.append("g").attr("class", "band-labels");
   const gGenes = gDetail.append("g").attr("class", "genes");
-  const pin = svg.append("line").attr("class", "pin");
   const status = svg.append("text").attr("class", "track-status");
   const gDtBrush = svg.append("g").attr("class", "brush detail-brush");
 
-  let data = null;       // { chromInfo, bands, genes, pos, source }
+  let data = null;       // { chromInfo, bands, genes, genesMissing }
   let x = null;          // the plot's x (GENOME bp → px)
   let size = null;       // { width, left, right }
   let layout = [];       // genes as drawn this frame (for hover / click)
@@ -221,7 +220,6 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
     drawDetailBands();
     drawGenes();
     placeOverviewBox();
-    drawPin();
   }
 
   // chromosome bp → px on the plot's axis
@@ -394,16 +392,6 @@ export function createChromTrack(container, tooltip, { onWindow } = {}) {
     const out = [];
     for (let k = 0; k < flat.length; k += 2) out.push([flat[k], flat[k + 1]]);
     return out;
-  }
-
-
-  // ─────────────────────────────────────────────────────────────
-  //  4d. The selected position, as on the panels above and below
-  // ─────────────────────────────────────────────────────────────
-  function drawPin() {
-    const px = data.pos === null ? null : toPx(data.pos);
-    pin.attr("x1", px).attr("x2", px).attr("y1", DETAIL.top - 4).attr("y2", DETAIL.bottom)
-      .style("display", px === null || px < size.left || px > size.right ? "none" : null);
   }
 
 
