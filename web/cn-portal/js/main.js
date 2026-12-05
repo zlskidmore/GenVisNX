@@ -41,7 +41,6 @@ const el = {
   badge: document.querySelector("#synthetic-badge"),
   callerField: document.querySelector("#caller-field"),
   caller: document.querySelector("#caller"),
-  view: document.querySelector("#view"),
   back: document.querySelector("#back"),
   reset: document.querySelector("#reset-zoom"),
   headline: document.querySelector("#headline"),
@@ -91,8 +90,9 @@ async function main() {
   // Only show the caller choice when there IS a choice
   el.callerField.hidden = manifest.callers.length < 2;
 
-  el.view.add(new Option("Whole genome", ""));
-  for (const c of manifest.chromosomes) el.view.add(new Option(c.chrom, c.chrom));
+  // (No chromosome dropdown: you open a chromosome by clicking its name
+  //  on the plot's x-axis, or a row of the table view, which also works
+  //  from the keyboard with Enter.)
 
   // ── 2c. The store, starting from whatever the URL says ─────────
   const store = createStore(hashToState(location.hash, manifest));
@@ -141,7 +141,6 @@ async function main() {
 
   // ── 2e. Controls → store ───────────────────────────────────────
   el.caller.addEventListener("change", () => store.set({ caller: el.caller.value }));
-  el.view.addEventListener("change", () => openChrom(el.view.value || null));
   el.back.addEventListener("click", () => openChrom(null));
   // Reset zoom keeps the open sample: it only changes the window
   el.reset.addEventListener("click", () => {
@@ -435,7 +434,6 @@ async function main() {
   // ─────────────────────────────────────────────────────────────
   function renderControls(state) {
     el.caller.value = state.caller;
-    el.view.value = state.chrom ?? "";
     el.back.hidden = state.chrom === null;
     el.reset.hidden = state.chrom === null;
   }

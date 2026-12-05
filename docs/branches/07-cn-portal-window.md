@@ -45,6 +45,8 @@ Open http://localhost:8000/cn-portal/#caller=cnvkit&chr=chr7&x=137.000-143.500
 - **Whole genome: click a chromosome's name on the x-axis** (e.g. "5") to open it. The
   name under the pointer turns bold. An invisible strip covers the names, so even the
   small chromosomes whose labels are skipped can be clicked.
+- **The View dropdown is gone**: the x-axis names do its job. From the keyboard, the
+  rows of "Show as a table" still open a chromosome with Enter.
 - **Click the "?"** in the top-right corner of any panel: a pop-up explains how to read
   that plot (Esc, Close or a click outside dismisses it, without stepping back). The
   sentences that used to sit on the page moved in there; the headers keep only a legend.
