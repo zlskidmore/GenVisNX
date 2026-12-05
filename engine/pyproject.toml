@@ -18,6 +18,10 @@ dependencies = [
 [project.scripts]
 genvisnx = "genvisnx.cli:main"
 
+# Join a sample sheet with module manifests → cohort.json (for the home page)
+#   uv run genvisnx-cohort cohort.tsv --module cn=manifest.tsv -o cohort.json
+genvisnx-cohort = "genvisnx.cohort:main"
+
 # Packages only needed while developing (like Suggests: in R)
 [dependency-groups]
 dev = [

@@ -1,0 +1,10 @@
+# Synthetic sample sheet for tests. No patient data.
+# Matches tests/data/cn/manifest.tsv (samples A-F), plus G, which no module ran.
+subject_id	sample_id	Classification	tissue	sex
+P1	A	Subtype A	primary	XX
+P1	B	Subtype A 	metastasis	male
+P2	C	Subtype B	primary	F
+P3	D	Subtype B	primary	XY
+P4	E	Subtype C		XX
+P5	F	Subtype C	primary	NA
+P6	G	Subtype A	primary	XY

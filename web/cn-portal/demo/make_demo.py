@@ -18,6 +18,15 @@
                                                       for the evidence panel. Big, so
                                                       NOT committed (see BINS below)
 
+   …and the inputs for the app's home page (who the samples are):
+
+     web/data/demo/cohort.tsv        the sample sheet: subject, class,
+                                     tissue, timepoint, sex
+     web/data/demo/cn-manifest.tsv   which samples each caller profiled
+
+   The engine joins those two into web/data/demo/cohort.json (see
+   web/data/demo/README.md for the command).
+
    NOTHING here is real data. The events are planted so the plot
    has a story to find (see PLANTED below).
 
@@ -50,6 +59,7 @@ import argparse
 import json
 import math
 import random
+import statistics
 from collections import defaultdict
 from pathlib import Path
 
@@ -59,6 +69,8 @@ from pathlib import Path
 SEED = 42                 # same seed → same "random" cohort every time
 N_SAMPLES = 500
 OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "demo"
+# the home page's inputs live one level up, beside every module
+COHORT_DIR = Path(__file__).resolve().parents[2] / "data" / "demo"
 
 MB = 1_000_000
 
@@ -91,24 +103,93 @@ CENTROMERE_MB = {
 #   (direction, chrom, start_mb, end_mb, fraction of samples, jitter_mb)
 #   jitter_mb lets each sample's breakpoints wander, so a peak is made
 #   of many slightly different calls, as it would be in real data.
+#
+#   FRACTION can be one number (the same in every class) or a dict
+#   {class: fraction}. Different classes carry different events, so
+#   filtering the cohort on the home page visibly changes the CN plot:
+#
+#        Subtype A   8q gain + 17p loss
+#        Subtype B   chr7 gain + chr10 loss
+#        Subtype C   quieter, but more 9p21 loss
 # ─────────────────────────────────────────────────────────────────
+CLASSES = ["Subtype A", "Subtype B", "Subtype C"]
+CLASS_WEIGHTS = [0.40, 0.30, 0.30]          # share of subjects in each class
+
+A, B, C = CLASSES
 PLANTED = [
-    ("gain", "chr8",  45.2, 145.1, 0.40,  4.0),   # 8q gain
-    ("loss", "chr17",  0.0,  24.7, 0.33,  2.0),   # 17p loss
-    ("gain", "chr7",   0.0, 159.3, 0.22,  0.0),   # whole chr7 gain
-    ("gain", "chr1", 123.4, 248.9, 0.24,  3.0),   # 1q gain
-    ("loss", "chr13", 17.7,  90.0, 0.18, 10.0),   # 13q loss, varied ends
-    ("loss", "chr10",  0.0, 133.7, 0.14,  0.0),   # whole chr10 loss
+    ("gain", "chr8",  45.2, 145.1, {A: 0.70, B: 0.20, C: 0.15},  4.0),   # 8q gain
+    ("loss", "chr17",  0.0,  24.7, {A: 0.55, B: 0.20, C: 0.15},  2.0),   # 17p loss
+    ("gain", "chr7",   0.0, 159.3, {A: 0.10, B: 0.50, C: 0.10},  0.0),   # whole chr7 gain
+    ("gain", "chr1", 123.4, 248.9, 0.24,                         3.0),   # 1q gain
+    ("loss", "chr13", 17.7,  90.0, 0.18,                        10.0),   # 13q loss, varied ends
+    ("loss", "chr10",  0.0, 133.7, {A: 0.05, B: 0.35, C: 0.05},  0.0),   # whole chr10 loss
 ]
 
 # Focal events: a short shared core, each sample's call extends a
 # random amount past it (some broad, some tight).
 #   (direction, chrom, core_start_mb, core_end_mb, fraction)
 FOCAL = [
-    ("loss", "chr9",  21.90, 22.00, 0.20),        # 9p21 (CDKN2A region)
+    ("loss", "chr9",  21.90, 22.00, {A: 0.10, B: 0.25, C: 0.30}),  # 9p21 (CDKN2A region)
     ("loss", "chr7", 140.20, 140.60, 0.18),       # 7q focal loss (the brief's example)
     ("gain", "chr12", 68.80, 69.40, 0.08),        # 12q15 amplification
 ]
+
+
+def fraction_for(frac, classification):
+    """A planted event's fraction for one class (a number means every class)."""
+    return frac[classification] if isinstance(frac, dict) else frac
+
+
+# ═════════════════════════════════════════════════════════════════
+#  0. Who the samples are: subjects, classes, tissue, timepoint, sex
+# ═════════════════════════════════════════════════════════════════
+#
+#   Most subjects give one sample at diagnosis. About 1 in 5 samples
+#   is a RELAPSE sample from the subject just before it, so some
+#   subjects have two samples. Both samples share the subject's class
+#   and sex. (Their events are drawn independently, which real paired
+#   samples wouldn't be. Good enough for a demo.)
+#
+#   It has its OWN random generator, so adding columns here never
+#   changes the copy-number calls drawn later.
+# ─────────────────────────────────────────────────────────────────
+RELAPSE_RATE = 0.20
+
+
+def make_cohort(samples):
+    """sample_id → {subject_id, classification, tissue, timepoint, sex}"""
+    rng = random.Random(f"{SEED}/cohort")
+    cohort = {}
+    subject = None                     # the current subject's details
+    n_subjects = 0
+
+    for sample in samples:
+        is_relapse = subject is not None and subject["n"] == 1 and rng.random() < RELAPSE_RATE
+        if is_relapse:
+            # ── second sample from the previous subject ──────────
+            subject["n"] += 1
+            tissue = "metastasis" if rng.random() < 0.4 else "primary"
+            timepoint = "relapse"
+        else:
+            # ── a new subject ────────────────────────────────────
+            n_subjects += 1
+            subject = {
+                "id": f"P{n_subjects:03d}",
+                "class": rng.choices(CLASSES, weights=CLASS_WEIGHTS)[0],
+                "sex": rng.choice(["XX", "XY"]),
+                "n": 1,
+            }
+            tissue = "metastasis" if rng.random() < 0.1 else "primary"
+            timepoint = "diagnosis"
+
+        cohort[sample] = {
+            "subject_id": subject["id"],
+            "classification": subject["class"],
+            "tissue": tissue,
+            "timepoint": timepoint,
+            "sex": subject["sex"],
+        }
+    return cohort
 
 
 # ═════════════════════════════════════════════════════════════════
@@ -118,26 +199,31 @@ def clamp(chrom, pos):
     return max(0, min(CHROM_LENGTHS[chrom], int(pos)))
 
 
-def make_truth(rng):
-    """The 'true' events in each sample, before any caller sees them."""
+def make_truth(rng, samples, cohort):
+    """The 'true' events in each sample, before any caller sees them.
+
+    Every sample draws the same random numbers in the same order,
+    whatever its class; only the fraction compared against changes.
+    """
     truth = defaultdict(list)              # sample_id → [(dir, chrom, start, end)]
-    samples = [f"S{i:03d}" for i in range(1, N_SAMPLES + 1)]
 
     for sample in samples:
+        classification = cohort[sample]["classification"]
+
         # ── a. ~3% of samples are completely quiet (no events) ──
         if rng.random() < 0.03:
             continue
 
         # ── b. planted arm / chromosome events ─────────────────
         for direction, chrom, s_mb, e_mb, frac, jitter in PLANTED:
-            if rng.random() < frac:
+            if rng.random() < fraction_for(frac, classification):
                 start = clamp(chrom, (s_mb + rng.uniform(-jitter, jitter)) * MB) if s_mb > 0 else 0
                 end = clamp(chrom, (e_mb + rng.uniform(-jitter, jitter)) * MB)
                 truth[sample].append((direction, chrom, start, end))
 
         # ── c. focal events with varied extent ─────────────────
         for direction, chrom, core_s, core_e, frac in FOCAL:
-            if rng.random() < frac:
+            if rng.random() < fraction_for(frac, classification):
                 # most calls are tight; some are broad (log-uniform spread)
                 left = 10 ** rng.uniform(-1.3, 1.3) * MB
                 right = 10 ** rng.uniform(-1.3, 1.3) * MB
@@ -370,12 +456,15 @@ def write_sample_evidence(caller_id, chrom, sample, sample_calls, purity, noise)
         bins["end"].append(end)
         bins["log2"].append(round(value, 3))
 
-    # ── 3. Segment level = mean of its bins (as a caller would report)
+    # ── 3. Segment level = MEDIAN of its bins
+    #   Real callers aren't thrown off by one wild bin. A plain mean is:
+    #   in a short 7-bin focal loss, one outlier bin of +2.3 can drag the
+    #   mean to 0 and hide the loss. The median ignores it.
     seg_cols = {"start": [], "end": [], "log2": []}
     for start, end, copies in merged:
         inside = [v for s, e, v in zip(bins["start"], bins["end"], bins["log2"])
                   if start <= (s + e) // 2 < end]
-        level = sum(inside) / len(inside) if inside else log2_ratio(copies, purity)
+        level = statistics.median(inside) if inside else log2_ratio(copies, purity)
         seg_cols["start"].append(start)
         seg_cols["end"].append(end)
         seg_cols["log2"].append(round(level, 3))
@@ -421,6 +510,30 @@ def write_calls(caller_id, calls):
         (folder / f"{chrom}.json").write_text(json.dumps(cols, separators=(",", ":")))
 
 
+def write_cohort_inputs(samples, cohort, statuses):
+    """The two TSVs the engine joins into web/data/demo/cohort.json.
+
+    statuses = [(caller_id, sample_id, "profiled" | "failed"), ...]
+    """
+    COHORT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # ── the sample sheet: one row per sample ────────────────────
+    columns = ["subject_id", "sample_id", "classification", "tissue", "timepoint", "sex"]
+    lines = ["# Synthetic demo cohort, made by web/cn-portal/demo/make_demo.py. No patient data.",
+             "\t".join(columns)]
+    for sample in samples:
+        row = {**cohort[sample], "sample_id": sample}
+        lines.append("\t".join(row[col] for col in columns))
+    (COHORT_DIR / "cohort.tsv").write_text("\n".join(lines) + "\n")
+
+    # ── the CN manifest: one row per caller × sample ────────────
+    lines = ["# Synthetic demo CN manifest, made by web/cn-portal/demo/make_demo.py.",
+             "sample_id\tcaller\tstatus\tsex"]
+    for caller_id, sample, status in statuses:
+        lines.append(f"{sample}\t{caller_id}\t{status}\t{cohort[sample]['sex']}")
+    (COHORT_DIR / "cn-manifest.tsv").write_text("\n".join(lines) + "\n")
+
+
 # ═════════════════════════════════════════════════════════════════
 #  5. Main
 # ═════════════════════════════════════════════════════════════════
@@ -441,7 +554,10 @@ def main():
             parser.error(f"unknown chromosome(s): {', '.join(unknown)}")
 
     rng = random.Random(SEED)
-    samples, truth = make_truth(rng)
+    samples = [f"S{i:03d}" for i in range(1, N_SAMPLES + 1)]
+    cohort = make_cohort(samples)
+    samples, truth = make_truth(rng, samples, cohort)
+    statuses = []                     # (caller, sample, status) for the CN manifest
 
     callers = [
         # id,      label,     failed, miss, jitter_kb, filtered
@@ -470,6 +586,7 @@ def main():
     for caller_id, label, n_failed, miss, jitter_kb, filtered in callers:
         profiled, failed, calls = caller_view(rng, samples, truth, n_failed, miss, jitter_kb, filtered)
         rec, groups = recurrence(calls)
+        statuses += [(caller_id, s, "failed" if s in failed else "profiled") for s in samples]
         self_check(rng, rec, groups)
 
         path = OUT_DIR / "recurrence" / f"{caller_id}.json"
@@ -491,6 +608,9 @@ def main():
               f"{n_intervals} intervals → {path.name} ({path.stat().st_size // 1024} KB)  ✓ self-check")
 
     (OUT_DIR / "manifest.json").write_text(json.dumps(manifest, indent=1))
+    write_cohort_inputs(samples, cohort, statuses)
+    n_subjects = len({info["subject_id"] for info in cohort.values()})
+    print(f"cohort: {len(samples)} samples from {n_subjects} subjects → {COHORT_DIR}/cohort.tsv, cn-manifest.tsv")
     if bin_chroms:
         print(f"per-sample log2 bins for: {', '.join(bin_chroms)}  (gitignored)")
     print(f"wrote {OUT_DIR}")

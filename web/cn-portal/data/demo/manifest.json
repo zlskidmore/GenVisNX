@@ -132,7 +132,7 @@
    "label": "CNVkit",
    "n_profiled": 494,
    "n_failed": 6,
-   "n_calls": 4067,
+   "n_calls": 4198,
    "recurrence": "recurrence/cnvkit.json",
    "calls": "calls/cnvkit/{chrom}.json",
    "samples": "samples/cnvkit/{chrom}/{sample}.json"
@@ -142,7 +142,7 @@
    "label": "DRAGEN",
    "n_profiled": 479,
    "n_failed": 21,
-   "n_calls": 3691,
+   "n_calls": 3832,
    "recurrence": "recurrence/dragen.json",
    "calls": "calls/dragen/{chrom}.json",
    "samples": "samples/dragen/{chrom}/{sample}.json"
