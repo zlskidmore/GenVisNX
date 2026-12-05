@@ -58,6 +58,7 @@ import { reduceToPixels } from "./profile.js";
 //  Settings
 // ─────────────────────────────────────────────────────────────────
 const MARGIN = { top: 20, right: 16, bottom: 40, left: 52 };
+const AXIS_HIT_HEIGHT = 28;     // px under the plot that click through to a chromosome
 const HEIGHT = 360;
 const LABEL_GAP_PX = 18;          // spacing between chromosome labels
 
@@ -112,6 +113,10 @@ export function createRecurrencePlot(container, readout, callbacks) {
   const gDirLabels = svg.append("g").attr("class", "dir-labels");
   const hoverLine = svg.append("line").attr("class", "hover-line").style("display", "none");
   const overlay = svg.append("rect").attr("class", "overlay");
+  // An invisible strip over the chromosome names: click a name to open it.
+  // It's a strip, not the <text> itself, so the small chromosomes whose
+  // names were skipped (to avoid overlaps) can still be clicked.
+  const axisHit = svg.append("rect").attr("class", "axis-hit");
 
   // ── 2. What's on screen right now ────────────────────────────────
   //   A "frame" is everything needed to draw one picture:
@@ -562,11 +567,36 @@ export function createRecurrencePlot(container, readout, callbacks) {
   }
 
 
+  // ── 8b. The chromosome names on the x-axis are buttons too ──────
+  //    Hovering the strip lights up the name under the pointer; a click
+  //    opens that chromosome, just like clicking the plot above it.
+  function onAxisMove(event) {
+    if (animating || page.state.chrom !== null) return;
+    const [px] = d3.pointer(event, svg.node());
+    const hot = locate(px)?.chrom ?? null;
+    gChromLabels.selectAll("text").classed("hot", (d) => d.chrom === hot);
+  }
+
+  function onAxisLeave() {
+    gChromLabels.selectAll("text").classed("hot", false);
+  }
+
+
   // ─────────────────────────────────────────────────────────────
   //  9. Interaction layer: hover + click (no zoom here; see chrom-track.js)
   // ─────────────────────────────────────────────────────────────
   function setUpInteraction() {
     const { left, right, top, bottom } = size;
+
+    // the strip under the plot, where the chromosome names are (genome view only)
+    axisHit
+      .attr("x", left).attr("y", bottom)
+      .attr("width", right - left).attr("height", AXIS_HIT_HEIGHT)
+      .style("display", page.state.chrom === null ? null : "none")
+      .on("pointermove", onAxisMove)
+      .on("pointerleave", onAxisLeave)
+      .on("click", (event) => { onAxisLeave(); onClick(event); });
+
     overlay
       .attr("x", left).attr("y", top)
       .attr("width", right - left).attr("height", bottom - top)
