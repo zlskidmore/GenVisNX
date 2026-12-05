@@ -29,6 +29,10 @@
 //    Everything with few elements (segments, axes, shading) stays SVG,
 //    so D3 can animate it.
 //
+//  HOVER
+//    The nearest bin gets a ring, and its value, its segment and the
+//    caller's call there go in a fixed table to the RIGHT of the panel.
+//
 //  LINKED LIKE THE SAMPLES PANEL
 //    drawWindow({ x }) on every plot frame (zoom on the chromosome track).
 //
@@ -57,7 +61,7 @@ const signed = d3.format("+.2f");
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 
-export function createLog2Panel(container, tooltip) {
+export function createLog2Panel(container, readout) {
 
   // ── 1. Layers, back to front ─────────────────────────────────────
   //    canvas (dots) sits UNDER the svg; the svg background is empty,
@@ -97,6 +101,7 @@ export function createLog2Panel(container, tooltip) {
     previous = changedSample ? data : null;
     data = next;
     container.hidden = !data || !data.evidence;
+    readout.hidden = container.hidden;              // no plot → no readout either
     if (container.hidden) { hideHover(); return; }
 
     // ── 2a. Size ───────────────────────────────────────────────────
@@ -346,7 +351,7 @@ export function createLog2Panel(container, tooltip) {
   // ═══════════════════════════════════════════════════════════════
   function onPointerMove(event) {
     if (!x) return;
-    const [px, py] = d3.pointer(event, svg.node());
+    const [px] = d3.pointer(event, svg.node());
     const { evidence, chromInfo, sampleId } = data;
     const pos = x.invert(px) - chromInfo.offset;
 
@@ -362,33 +367,55 @@ export function createLog2Panel(container, tooltip) {
 
     // the segment under the pointer
     const s = lastStartAtOrBefore(evidence.segments.start, pos);
-    const seg = s >= 0 && pos < evidence.segments.end[s]
-      ? `${signed(evidence.segments.log2[s])} over ${mb(evidence.segments.start[s], 1)}–${mb(evidence.segments.end[s], 1)} Mb`
-      : "–";
+    const inSegment = s >= 0 && pos < evidence.segments.end[s];
+    const segLevel = inSegment ? signed(evidence.segments.log2[s]) : "–";
+    const segWhere = inSegment
+      ? `${mb(evidence.segments.start[s], 1)}–${mb(evidence.segments.end[s], 1)} Mb`
+      : "";
 
     // the caller's calls here
     const here = sampleCalls().filter((c) => c.start <= pos && pos < c.end);
     const callText = here.length === 0
-      ? `<span class="muted">no call here</span>`
+      ? `<span class="muted">none here</span>`
       : here.map((c) => `<span class="swatch ${c.direction}${c.filtered ? " hollow" : ""}"></span>${c.direction}` +
-          (c.filtered ? ` <span class="muted">(${c.filter}: filtered, not counted)</span>` : "")).join("<br>");
+          (c.filtered ? ` <span class="muted">(${c.filter}: not counted)</span>` : "")).join("<br>");
 
-    tooltip.innerHTML = `
-      <div class="title">${sampleId} · ${chromInfo.chrom}:${mb(binMid)} Mb</div>
-      <div class="row">Bin log2 <b>${signed(value)}</b>${Math.abs(value) > Y_LIMIT ? ` <span class="muted">(off the scale)</span>` : ""}</div>
-      <div class="row">Segment <b>${seg}</b></div>
-      <div class="row">${callText}</div>`;
-    tooltip.hidden = false;
-
-    const tipWidth = tooltip.offsetWidth;
-    const flip = px + 16 + tipWidth > size.width;
-    tooltip.style.left = `${flip ? px - 16 - tipWidth : px + 16}px`;
-    tooltip.style.top = `${Math.max(0, py - 10)}px`;
+    // ── The readout: a fixed table to the right of the panel ─────
+    //
+    //      S075 · chr7:138.25 Mb
+    //      Bin log2       −0.72
+    //      Segment        −0.80   120.6–140.8 Mb
+    //      Call           ■ loss
+    //
+    readout.innerHTML = `
+      <div class="readout-title">${sampleId} <span class="muted">· ${chromInfo.chrom}:${mb(binMid)} Mb</span></div>
+      <table>
+        <tbody>
+          <tr><th scope="row">Bin log2</th>
+              <td class="num"><b>${signed(value)}</b></td>
+              <td class="note">${Math.abs(value) > Y_LIMIT ? "off the scale" : ""}</td></tr>
+          <tr><th scope="row">Segment</th>
+              <td class="num"><b>${segLevel}</b></td>
+              <td class="where">${segWhere}</td></tr>
+          <tr><th scope="row">Call</th>
+              <td colspan="2">${callText}</td></tr>
+        </tbody>
+      </table>`;
+    readout.classList.add("active");
   }
+
+  // When the pointer isn't over the panel: say what the readout is for
+  function showIdleReadout() {
+    readout.classList.remove("active");
+    readout.innerHTML = `
+      <div class="readout-title muted">Hover the log2 plot</div>
+      <p class="readout-note">The nearest bin, its segment and the caller's call there appear here.</p>`;
+  }
+  showIdleReadout();
 
   function hideHover() {
     hoverDot.style("display", "none");
-    tooltip.hidden = true;
+    showIdleReadout();
   }
 
   return { setData, drawWindow, overlay };

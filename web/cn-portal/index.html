@@ -143,13 +143,12 @@
     .readout-note { font-size: 12px; color: var(--ink-2); margin: 8px 0 0; }
     .readout td.num { white-space: nowrap; }
     .readout td.note { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-    #samples-readout { margin-top: 44px; }        /* line up with the rows, below the header */
+    #samples-readout, #evidence-readout { margin-top: 44px; }   /* line up with the panel, below its header */
 
     /* Narrow screens: one column, the readout above the plot */
     @media (max-width: 760px) {
       .viz { grid-template-columns: minmax(0, 1fr); }
       .readout { order: -1; position: static; margin: 0 0 8px; min-height: 0; }
-      .readout-spacer { display: none; }
     }
 
     /* ═════════════════════════════════════════════════════════════
@@ -320,15 +319,13 @@
     <aside id="samples-readout" class="readout" aria-live="polite" hidden></aside>
   </div>
 
-  <!-- ── 3. One sample's log2 evidence (log2-panel.js) | (empty, keeps the width) ── -->
+  <!-- ── 3. One sample's log2 evidence | the bin under the pointer (log2-panel.js) ── -->
   <div class="viz">
     <div class="viz-main">
       <div id="evidence-header" class="samples-header"></div>
-      <div id="evidence" class="evidence-panel" hidden>
-        <div id="evidence-tooltip" class="tooltip" hidden></div>
-      </div>
+      <div id="evidence" class="evidence-panel" hidden></div>
     </div>
-    <div class="readout-spacer" aria-hidden="true"></div>
+    <aside id="evidence-readout" class="readout" aria-live="polite" hidden></aside>
   </div>
 
   <p id="denominator" class="note"></p>

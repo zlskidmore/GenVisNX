@@ -59,7 +59,7 @@ const el = {
   samplesReadout: document.querySelector("#samples-readout"),
   evidenceHeader: document.querySelector("#evidence-header"),
   evidence: document.querySelector("#evidence"),
-  evidenceTooltip: document.querySelector("#evidence-tooltip"),
+  evidenceReadout: document.querySelector("#evidence-readout"),
   annotationSource: document.querySelector("#annotation-source"),
 };
 
@@ -102,7 +102,7 @@ async function main() {
   const samplesPanel = createSamplesPanel(el.samples, el.samplesReadout, {
     onPick: (sample) => store.set({ sample }),
   });
-  const log2Panel = createLog2Panel(el.evidence, el.evidenceTooltip);
+  const log2Panel = createLog2Panel(el.evidence, el.evidenceReadout);
 
   // The chromosome track is where zooming and scrolling happen:
   //   onWindow  a ZOOM: you let go of a new or resized range. The plot
