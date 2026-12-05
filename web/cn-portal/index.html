@@ -192,6 +192,10 @@
        ═════════════════════════════════════════════════════════════ */
     .samples-header { margin: 14px 0 6px; min-height: 1.4em; font-size: 14px; padding-right: 32px; }
     .samples-header button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
+    /* "Use these samples": the one action here that changes the cohort,
+       so it's drawn firmer than the Both/Losses/Gains toggles */
+    .samples-header .use-samples { border-color: var(--ink); font-weight: 600; }
+    .samples-header .use-samples:disabled { border-color: var(--rule); font-weight: 400; color: var(--ink-2); cursor: default; }
     /* Both / Losses / Gains: three buttons that act as one control */
     .show-filter { display: inline-flex; margin-left: 10px; vertical-align: 1px; }
     .show-filter button { margin: 0; border-radius: 0; }

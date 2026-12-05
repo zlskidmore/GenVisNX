@@ -8,19 +8,24 @@
 //    ┌─────────────────────────────────────────────────────────────┐
 //    │ FILTERED VIEW  27 of 500 samples                  Clear all │
 //    │ [ purity: 0.55–0.89  × ] [ site: Site 03  × ]               │
+//    │ [ CNVkit gain in chr8:100.0–101.0 Mb  × ]                   │  ← module selections
 //    │ Copy number counts 27 of 494 CNVkit-profiled samples.       │  ← module pages
 //    │ Change cohort →                                             │  ← module pages
 //    └─────────────────────────────────────────────────────────────┘
 //
 //  • Each part of the filter is an item with × to remove just that part.
+//    Module selections (rules, e.g. "CNVkit gain in chr8:…") are items
+//    too, after the fields, marked as coming from a module.
 //  • Clear all removes the whole filter.
 //  • A module page adds a line saying what ITS numbers are out of
 //    (`note`), and a link back to the home page to change the cohort.
 //  • With no filter, the banner is hidden: no banner = whole study.
 //
 //  Like the filter cards, this file only DRAWS. It calls
-//  onChange(newFilter); each page turns that into its URL, which
-//  redraws the page (and this banner with it).
+//      onChange(newFilter)              a field was removed; rules stay
+//      onChange(newFilter, ruleTexts)   the rules changed too ([] = none)
+//  and each page turns that into its URL, which redraws the page (and
+//  this banner with it).
 //
 //  USE IT
 //      <div id="cohort-banner"></div>
@@ -68,7 +73,8 @@ export function bannerCount(nSamples, nTotal) {
 //    filter      the current filter ({} = none)
 //    nSamples    samples in the cohort
 //    nTotal      samples in the study
-//    onChange    (newFilter) => …   the page writes it to its URL
+//    rules       optional: evaluated rules [{ text, label }] (shared/selections.js)
+//    onChange    (newFilter, ruleTexts?) => …   the page writes it to its URL
 //    note        optional: what this page's numbers are out of
 //    changeHref  optional: link to the home page with this cohort
 //
@@ -77,7 +83,9 @@ export function bannerCount(nSamples, nTotal) {
 //  the removed one's place (or Clear all, or nothing if the banner
 //  is now hidden).
 // ─────────────────────────────────────────────────────────────────
-export function renderCohortBanner(container, { cohort, filter = {}, nSamples, nTotal, onChange, note, changeHref }) {
+export function renderCohortBanner(container, {
+  cohort, filter = {}, rules = [], nSamples, nTotal, onChange, note, changeHref,
+}) {
   // ── where was focus? (an index among the × buttons, or "clear") ─
   const active = document.activeElement;
   const hadFocus = container.contains(active) ? (active.dataset.focusSlot ?? null) : null;
@@ -103,21 +111,34 @@ export function renderCohortBanner(container, { cohort, filter = {}, nSamples, n
   const clearAll = make("button", "banner-clear", "Clear all");
   clearAll.type = "button";
   clearAll.dataset.focusSlot = "clear";
-  clearAll.addEventListener("click", () => onChange({}));
+  clearAll.addEventListener("click", () => onChange({}, []));
   head.append(make("span", "banner-label", "Filtered view"), count, clearAll);
 
-  // ── line 2: one removable item per part of the filter ──────────
-  const parts = filterParts(filter, cohort);
+  // ── line 2: one removable item per part: fields, then rules ────
+  //    Each item knows how to remove itself: a field clears its key;
+  //    a rule leaves every OTHER rule.
+  const items = [
+    ...filterParts(filter, cohort).map((part) => ({
+      text: part.text,
+      isRule: false,
+      remove: () => onChange(clearField(filter, part.key)),
+    })),
+    ...rules.map((rule) => ({
+      text: rule.label,
+      isRule: true,
+      remove: () => onChange(filter, rules.filter((r) => r !== rule).map((r) => r.text)),
+    })),
+  ];
   const list = make("ul", "banner-parts");
-  parts.forEach((part, index) => {
+  items.forEach((part, index) => {
     const item = make("li", "banner-part");
-    const remove = make("button", "banner-remove");
+    const remove = make("button", part.isRule ? "banner-remove banner-rule" : "banner-remove");
     remove.type = "button";
     remove.dataset.focusSlot = String(index);
-    remove.setAttribute("aria-label", `Remove ${part.text}`);
+    remove.setAttribute("aria-label", `Remove ${part.isRule ? "selection " : ""}${part.text}`);
     remove.append(make("span", null, part.text), make("span", "banner-x", "×"));
     remove.lastChild.setAttribute("aria-hidden", "true");
-    remove.addEventListener("click", () => onChange(clearField(filter, part.key)));
+    remove.addEventListener("click", part.remove);
     item.append(remove);
     list.append(item);
   });

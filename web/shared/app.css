@@ -164,6 +164,10 @@ body.app {
 .banner-remove:hover .banner-x { color: var(--ink); }
 .banner-x { color: var(--ink-3); font-size: 15px; line-height: 1; }
 
+/* a selection made in a module (a rule): dashed, so it reads as
+   "picked on a plot", not "a column of the sample sheet" */
+.banner-rule { border-style: dashed; border-color: var(--ink-3); }
+
 /* ── module pages: the denominator, and the way back ────────── */
 .banner-note { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
 .banner-change { color: var(--ink); }

@@ -261,8 +261,12 @@ function keepsValue(keep, value) {
   return keep.includes(value);
 }
 
-// Does row i pass the filter? `skip` ignores one field (see facetCounts)
+// Does row i pass the filter? `skip` ignores one field (see facetCounts).
+//   Module selections (rules, §13) are never skipped: they narrow the
+//   cohort before any card counts anything.
 function rowPasses(cohort, filter, i, skip = null) {
+  const allowed = filter[RULE_ROWS];
+  if (allowed && !allowed.has(i)) return false;
   for (const [key, keep] of Object.entries(filter)) {
     if (key === skip) continue;
     if (!keepsValue(keep, fieldValue(cohort, key, i))) return false;
@@ -281,9 +285,9 @@ export function rowsMatchingExcept(cohort, filter, key) {
   return allRows(cohort).filter((i) => rowPasses(cohort, filter, i, key));
 }
 
-// Is anything filtered at all?
+// Is anything filtered at all? (a field, or a module selection)
 export function isFiltered(filter) {
-  return Object.keys(filter).length > 0;
+  return Object.keys(filter).length > 0 || filter[RULE_ROWS] !== undefined;
 }
 
 
@@ -565,4 +569,88 @@ export function filterParts(filter, cohort) {
 
 export function describeFilter(filter, cohort) {
   return filterParts(filter, cohort).map((part) => part.text).join(" · ");
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  13. Selections from modules: RULES
+// ─────────────────────────────────────────────────────────────────
+//
+//  A module can add to the cohort too: "the samples with a CNVkit gain
+//  in chr8:100–101 Mb". That isn't a column of cohort.json, so it's
+//  stored as a RULE: a recipe the module can re-run, not a list of IDs.
+//
+//  In the URL a rule is one more part of cohort=, marked with @ and
+//  the module's id, so every link and the sidebar carry it for free:
+//
+//      cohort=classification:Subtype%20B;@cn:cnvkit,gain,chr8,100000000,101000000
+//             └──── a field ───────────┘ └────────────── a rule ─────────────────┘
+//
+//  Why a rule and not the IDs? It stays short, reads as what you did,
+//  and could be re-run on new data. textToFilter() ignores @ parts
+//  (they aren't fields), so the field code never sees them.
+//
+//  WHAT THIS SECTION DOES (pure; the evaluating is shared/selections.js)
+//    splitCohortText   "fields;@rule;@rule" → { fieldText, ruleTexts }
+//    joinCohortText    the reverse: fields first, then rules
+//    parseRuleText     "@cn:a,b" → { module: "cn", args: ["a", "b"] }
+//    makeRuleText      the reverse
+//    withRuleRows      attach the rows the rules allow to a filter
+//
+//  HOW RULES REACH THE COUNTING: RULE_ROWS
+//    Once evaluated, the rules allow some row numbers. That Set rides
+//    on the filter object under a Symbol key:
+//
+//        filter = { classification: ["Subtype B"], [RULE_ROWS]: Set {3, 17, …} }
+//
+//    rowPasses() checks it (§7), so rowsMatching, facetCounts and
+//    everything built on them honour rules with no new arguments. A
+//    Symbol key is invisible to Object.keys / Object.entries, so the
+//    field code (filterToText, filterParts…) never mistakes it for a
+//    field, while { ...filter } copies it along.
+// ─────────────────────────────────────────────────────────────────
+export const RULE_MARK = "@";
+const RULE_ROWS = Symbol("rows allowed by module selections");
+
+// "classification:B;@cn:x;tissue:primary" → { fieldText: "classification:B;tissue:primary",
+//                                             ruleTexts: ["@cn:x"] }
+export function splitCohortText(text) {
+  const parts = (text ?? "").split(";").filter(Boolean);
+  return {
+    fieldText: parts.filter((p) => !p.startsWith(RULE_MARK)).join(";"),
+    ruleTexts: parts.filter((p) => p.startsWith(RULE_MARK)),
+  };
+}
+
+// The reverse: fields first, then rules in the order they were added
+export function joinCohortText(fieldText, ruleTexts = []) {
+  return [fieldText, ...ruleTexts].filter(Boolean).join(";");
+}
+
+// "@cn:cnvkit,gain,chr8,1,2" → { text, module: "cn", args: ["cnvkit", "gain", "chr8", "1", "2"] }
+//   Anything that isn't shaped like a rule → null (dropped, like an
+//   unknown field). Whether the ARGS make sense is the module's call.
+export function parseRuleText(text) {
+  if (!text?.startsWith(RULE_MARK)) return null;
+  const colon = text.indexOf(":");
+  if (colon < 2) return null;                       // need "@x:" at least
+  const module = safeDecode(text.slice(1, colon));
+  const args = text.slice(colon + 1).split(",").map(safeDecode);
+  if (module === null || args.some((a) => a === null || a === "")) return null;
+  return { text, module, args };
+}
+
+// The reverse. Each piece is encoded, so a "," or ";" inside can't
+// be mistaken for a separator.
+export function makeRuleText(module, args) {
+  return `${RULE_MARK}${encodeURIComponent(module)}:${args.map((a) => encodeURIComponent(String(a))).join(",")}`;
+}
+
+// A copy of the filter that also allows only these rows (a Set of row
+// numbers), or allows any row again when rows is null.
+export function withRuleRows(filter, rows) {
+  const copy = { ...filter };
+  if (rows) copy[RULE_ROWS] = rows;
+  else delete copy[RULE_ROWS];
+  return copy;
 }

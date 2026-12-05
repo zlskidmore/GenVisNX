@@ -19,6 +19,11 @@
 //    recurrence, an N and calls, exactly like before. With no filter,
 //    the precomputed recurrence file is used as it always was.
 //
+//    The cohort may include module SELECTIONS ("@cn:…" rules, such as
+//    "samples with a CNVkit gain in chr8:100–101 Mb"). They're applied
+//    by shared/selections.js like everywhere else, so a selection made
+//    here narrows this page too.
+//
 //  ONE COUNTING RULE
 //    recurrenceFromCalls() decides what counts with isCounted() from
 //    data.js, the same function the samples panel uses, which mirrors
@@ -30,9 +35,8 @@
 // ═════════════════════════════════════════════════════════════════
 
 import { isCounted, loadCalls, loadRecurrence } from "./data.js";
-import {
-  coverageColumn, filterToText, isFiltered, loadCohort, rowsMatching, textToFilter,
-} from "../../shared/cohort.js";
+import { coverageColumn, isFiltered, loadCohort, rowsMatching } from "../../shared/cohort.js";
+import { resolveCohortText } from "../../shared/selections.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -174,8 +178,9 @@ export function cohortCounts(cohort, rows, callerId) {
 //
 //    {
 //      filtered:  true / false
-//      cohortText the tidy filter text ("" when not filtered)
+//      cohortText the tidy cohort text ("" when not filtered)
 //      filter, cohort     the parsed filter and cohort.json (when filtered)
+//      rules      the module selections in it, evaluated (when filtered)
 //      nSamples, nTotal   samples in the cohort / in the sheet (when filtered)
 //      counts:    { cnvkit: { profiled, failed }, dragen: … }   every caller
 //      recurrence the counts the plot draws
@@ -210,9 +215,9 @@ async function buildView(manifest, callerId, cohortText) {
     return view;
   }
 
-  // ── b. read the filter against the sample sheet ───────────────
+  // ── b. read the cohort (fields + selections) against the sheet ─
   const cohort = await loadCohort();
-  const filter = textToFilter(cohortText, cohort);
+  const { filter, rules, tidyText } = await resolveCohortText(cohort, cohortText);
   if (!isFiltered(filter)) {                           // nothing recognisable: everyone
     const view = everyone();
     view.recurrence = await loadRecurrence(manifest, callerId);
@@ -229,8 +234,9 @@ async function buildView(manifest, callerId, cohortText) {
 
   return {
     filtered: true,
-    cohortText: filterToText(filter, cohort),
+    cohortText: tidyText,
     filter,
+    rules,
     cohort,
     nSamples: rows.length,
     nTotal: cohort.samples.sample_id.length,

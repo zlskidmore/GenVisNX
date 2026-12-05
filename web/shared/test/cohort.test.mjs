@@ -428,3 +428,70 @@ test("bannerCount: thousands separated, noun follows the total", () => {
   assert.equal(bannerCount(27, 500), "27 of 500 samples");
   assert.equal(bannerCount(1, 12000), "1 of 12,000 samples");
 });
+
+
+// ═════════════════════════════════════════════════════════════════
+//  9. Module selections: rules (web/cn-selection)
+// ═════════════════════════════════════════════════════════════════
+//
+//  The text side is pure. Evaluating a real CN rule needs CN data, so
+//  that's tested in web/cn-portal/test/selection.test.mjs.
+import {
+  splitCohortText, joinCohortText, parseRuleText, makeRuleText, withRuleRows,
+} from "../cohort.js";
+import { canEvaluate, rowsAllowedByRules } from "../selections.js";
+
+const RULE = "@cn:cnvkit,gain,chr8,100000000,101000000";
+
+test("splitCohortText / joinCohortText: fields and rules apart, and back", () => {
+  const text = `classification:A;${RULE};tissue:primary`;
+  assert.deepEqual(splitCohortText(text), { fieldText: "classification:A;tissue:primary", ruleTexts: [RULE] });
+  assert.equal(joinCohortText("classification:A", [RULE]), `classification:A;${RULE}`);
+  assert.equal(joinCohortText("", [RULE]), RULE);
+  assert.equal(joinCohortText("", []), "");
+  assert.deepEqual(splitCohortText(""), { fieldText: "", ruleTexts: [] });
+});
+
+test("textToFilter ignores rules, so field code never sees them", () => {
+  assert.deepEqual(textToFilter(`classification:A;${RULE}`, FILTERABLE), { classification: ["A"] });
+});
+
+test("parseRuleText / makeRuleText round-trip, with encoding", () => {
+  assert.deepEqual(parseRuleText(RULE),
+    { text: RULE, module: "cn", args: ["cnvkit", "gain", "chr8", "100000000", "101000000"] });
+  const odd = makeRuleText("cn", ["a,b", "c;d"]);
+  assert.equal(odd, "@cn:a%2Cb,c%3Bd");
+  assert.deepEqual(parseRuleText(odd).args, ["a,b", "c;d"]);
+  for (const bad of ["cn:x", "@:x", "@cn", "@cn:a,,b", "@cn:%E0"]) {
+    assert.equal(parseRuleText(bad), null, bad);
+  }
+});
+
+//  Rule rows narrow every count, and are never skipped by a card:
+//    TINY rows 0..4 = S1..S5; the rule allows S1, S3, S4 (rows 0, 2, 3)
+test("rule rows: counted everywhere, invisible to the URL text", () => {
+  const filter = withRuleRows({ classification: ["B"] }, new Set([0, 2, 3]));
+  assert.deepEqual(rowsMatching(FILTERABLE, filter), [2, 3]);
+  // the classification card still skips its OWN field, but not the rule
+  assert.deepEqual([...facetCounts(FILTERABLE, filter, "classification")], [["A", 1], ["B", 2]]);
+  assert.equal(filterToText(filter, FILTERABLE), "classification:B");
+  assert.ok(isFiltered(withRuleRows({}, new Set())));
+  // copies (as the cards make them) keep the rule; null removes it
+  assert.deepEqual(rowsMatching(FILTERABLE, toggleValue(filter, "classification", "A")), [0, 2, 3]);
+  assert.equal(isFiltered(withRuleRows(filter, null)), true);           // the field is still there
+  assert.equal(isFiltered(withRuleRows({}, null)), false);
+});
+
+test("rowsAllowedByRules: AND across rules, by sample ID", () => {
+  const rules = [{ samples: new Set(["S1", "S3", "S4"]) }, { samples: new Set(["S3", "S4", "S5"]) }];
+  assert.deepEqual([...rowsAllowedByRules(FILTERABLE, rules)], [2, 3]);
+  assert.equal(rowsAllowedByRules(FILTERABLE, []), null);
+  assert.ok(canEvaluate("cn"));
+  assert.ok(!canEvaluate("mutations"));
+  assert.ok(!canEvaluate("toString"));                                    // not an inherited name
+});
+
+test("the banner's parts don't include rules (they come separately)", () => {
+  const filter = withRuleRows({ classification: ["A"] }, new Set([0]));
+  assert.deepEqual(filterParts(filter, FILTERABLE).map((p) => p.key), ["classification"]);
+});

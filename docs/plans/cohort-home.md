@@ -355,6 +355,8 @@ collapsed                                   expanded (click the header)
   - The home page (or any other module) imports it only when the URL contains a rule.
   - `cohort.json`'s module entry gains the path to the module's manifest, so the
     evaluator can find its data from any page.
+    *(As built in branch 9: not needed yet. The CN evaluator finds the demo data next to
+    itself, and the CN page hands it the manifest it loaded. See guide 16 §3.)*
 - **In the CN view:** the samples panel header gets **Use these samples**. It adds a
   rule for the visible window, the Losses/Gains/Both choice and the caller. The plot
   then narrows to those samples (decision 11).

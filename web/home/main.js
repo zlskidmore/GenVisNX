@@ -13,7 +13,8 @@
 //                                  │
 //                                  ▼
 //                               draw()
-//                    reads the filter from the URL, then:
+//                    reads the cohort from the URL (fields, and any
+//                    module selections: shared/selections.js), then:
 //                      rowsMatching() ─► tiles, filter cards, table,
 //                                        "Filtered view" banner,
 //                                        sidebar links
@@ -24,8 +25,9 @@
 
 import {
   APP_ROOT, loadCohort, summarise, rowsMatching, isFiltered,
-  filterToText, textToFilter, cohortTextFromHash, hashWithCohortText,
+  filterToText, joinCohortText, cohortTextFromHash, hashWithCohortText,
 } from "../shared/cohort.js";
+import { resolveCohortText } from "../shared/selections.js";
 import { renderCohortBanner } from "../shared/cohort-banner.js";
 import { startNav } from "../shared/nav.js";
 import { renderTiles } from "./tiles.js";
@@ -55,25 +57,44 @@ const el = {
 //
 //  Setting location.hash adds a Back-button entry and fires
 //  "hashchange", which redraws. So this function never draws itself.
+//
+//  ruleTexts: the module selections to keep. Left out (the filter
+//  cards, a field's × in the banner), the current ones stay; the
+//  banner passes a new list when a selection is removed or cleared.
 // ─────────────────────────────────────────────────────────────────
-function setFilter(cohort, filter) {
-  location.hash = hashWithCohortText(location.hash, filterToText(filter, cohort));
+let currentRuleTexts = [];
+
+function setFilter(cohort, filter, ruleTexts = currentRuleTexts) {
+  const text = joinCohortText(filterToText(filter, cohort), ruleTexts);
+  location.hash = hashWithCohortText(location.hash, text);
 }
 
 
 // ─────────────────────────────────────────────────────────────────
-//  3. Draw everything for the filter in the URL
+//  3. Draw everything for the cohort in the URL
 // ─────────────────────────────────────────────────────────────────
-function draw(cohort, whole, nav) {
-  // ── a. URL → filter → rows ───────────────────────────────────
-  const cohortText = cohortTextFromHash(location.hash);
-  const filter = textToFilter(cohortText, cohort);
+//
+//  draw() waits for module selections to be evaluated (that may load a
+//  CN calls file), so two quick URL changes could finish out of order.
+//  Each draw takes a ticket; a draw whose ticket is no longer the
+//  latest stops before touching the page.
+// ─────────────────────────────────────────────────────────────────
+let latestDraw = 0;
+
+async function draw(cohort, whole, nav) {
+  const ticket = ++latestDraw;
+
+  // ── a. URL → filter (+ rules) → rows ─────────────────────────
+  const { filter, rules, ruleTexts, tidyText } =
+    await resolveCohortText(cohort, cohortTextFromHash(location.hash));
+  if (ticket !== latestDraw) return;                 // a newer URL took over
+  currentRuleTexts = ruleTexts;
+
   const rows = rowsMatching(cohort, filter);
   const summary = summarise(cohort, rows);
 
-  // ── b. links (sidebar, "Open →") carry the same filter ───────
-  //    filterToText gives the tidy form, even if the URL had junk
-  const tidyText = filterToText(filter, cohort);
+  // ── b. links (sidebar, "Open →") carry the same cohort ───────
+  //    tidyText is the cleaned-up form, even if the URL had junk
   nav.setCohort(tidyText);
   const resolve = (href) => {
     const url = new URL(href, APP_ROOT);
@@ -83,10 +104,10 @@ function draw(cohort, whole, nav) {
 
   // ── c. the "Filtered view" banner (hidden when nothing is) ───
   renderCohortBanner(el.banner, {
-    cohort, filter,
+    cohort, filter, rules,
     nSamples: rows.length,
     nTotal: whole.samples,
-    onChange: (next) => setFilter(cohort, next),
+    onChange: (next, nextRuleTexts) => setFilter(cohort, next, nextRuleTexts),
   });
 
   // ── d. tiles, filter buttons, table ──────────────────────────
@@ -115,8 +136,10 @@ async function start() {
   const whole = summarise(cohort);
 
   // ── draw now, and again whenever the URL's filter changes ────
-  window.addEventListener("hashchange", () => draw(cohort, whole, nav));
-  draw(cohort, whole, nav);
+  //    (draw is async now: the first one is awaited so a failure
+  //    reaches start()'s error message; later ones log to the console)
+  window.addEventListener("hashchange", () => draw(cohort, whole, nav).catch(console.error));
+  await draw(cohort, whole, nav);
 }
 
 start().catch((error) => {

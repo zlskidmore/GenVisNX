@@ -40,8 +40,11 @@ import { createLog2Panel } from "./log2-panel.js";
 import { createChromTrack } from "./chrom-track.js";
 import { loadCohortView } from "./cohort-view.js";
 import { startNav } from "../../shared/nav.js";
-import { APP_ROOT, filterToText, hashWithCohortText } from "../../shared/cohort.js";
+import {
+  APP_ROOT, filterToText, hashWithCohortText, joinCohortText, makeRuleText, splitCohortText,
+} from "../../shared/cohort.js";
 import { renderCohortBanner } from "../../shared/cohort-banner.js";
+import { cnRuleArgs, useManifest } from "./selection.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -96,6 +99,9 @@ async function main() {
 
   // ── 2a. Load the manifest (callers, chromosomes) ───────────────
   const manifest = await loadManifest(manifestUrl());
+  // CN selections ("@cn:…" rules) are evaluated against THIS page's
+  // data, even when it came from ?data= (see selection.js §2)
+  useManifest(manifest);
 
   el.cohort.textContent = manifest.cohort;
   el.badge.hidden = !manifest.synthetic;
@@ -363,6 +369,21 @@ async function main() {
     }
     if (mismatch) console.error(`Count check failed in ${state.chrom}:${lo}-${hi}: ${mismatch}`);
 
+    // ── "Use these samples": this list, as a cohort selection ──────
+    //    A rule for the window, the Both/Losses/Gains choice and the
+    //    caller (cn-portal/js/selection.js). Added to the cohort, it
+    //    narrows every page, this one included. Already in the cohort
+    //    (or nobody listed): the button says so and does nothing.
+    const { fieldText, ruleTexts } = splitCohortText(data.view.cohortText);
+    const ruleText = makeRuleText("cn", cnRuleArgs({
+      caller: state.caller, direction: state.show, chrom: state.chrom, start: lo, end: hi,
+    }));
+    const inUse = ruleTexts.includes(ruleText);
+    const useLabel = inUse ? "✓ In the cohort" : "Use these samples";
+    const useTitle = inUse
+      ? "These samples are already a selection in the cohort (see the banner above)"
+      : "Make these samples the cohort, on every page. Remove it from the banner to undo.";
+
     // ── The header: the counts, the filter, the legend ─────────────
     const button = (value, label) =>
       `<button type="button" data-show="${value}" aria-pressed="${state.show === value}">${label}</button>`;
@@ -372,6 +393,8 @@ async function main() {
       <span class="show-filter" role="group" aria-label="Which calls to list">
         ${button("both", "Both")}${button("loss", "Losses")}${button("gain", "Gains")}
       </span>
+      <button type="button" class="use-samples" data-use aria-label="${useLabel}" title="${useTitle}"
+        ${inUse || members.length === 0 ? "disabled" : ""}>${useLabel}</button>
       ${mismatch ? `<div class="error">The plot shows more samples at one position than are listed. Please report this.</div>` : ""}
       <div class="muted small">
         <span class="swatch loss"></span>loss <span class="swatch gain"></span>gain
@@ -379,6 +402,9 @@ async function main() {
     for (const b of el.samplesHeader.querySelectorAll("[data-show]")) {
       b.addEventListener("click", () => store.set({ show: b.dataset.show }));
     }
+    el.samplesHeader.querySelector("[data-use]").addEventListener("click", () => {
+      store.set({ cohort: joinCohortText(fieldText, [...ruleTexts, ruleText]), sample: null });
+    });
 
     samplesPanel.setData(members.length ? { chromInfo, calls, members } : null);
   }
@@ -478,7 +504,9 @@ async function main() {
   //
   //    Removing a part (or Clear all) is a cohort change like any other:
   //    it goes through the store, so it's one Back step. The open sample
-  //    is closed, since it may not be in the new cohort.
+  //    is closed, since it may not be in the new cohort. Removing a
+  //    field keeps the selections (ruleTexts left out); removing a
+  //    selection passes the ones that remain.
   function renderCohort(state, view) {
     // the sidebar's links carry the cohort (or none)
     nav.setCohort(view.cohortText);
@@ -500,14 +528,19 @@ async function main() {
     //    With no cohort in the URL, loadCohortView never reads
     //    cohort.json, so the view has no filter: say so ({}), which
     //    hides the banner.
+    const currentRules = splitCohortText(view.cohortText).ruleTexts;
     renderCohortBanner(el.cohortBanner, {
       cohort: view.cohort,
       filter: view.filtered ? view.filter : {},
+      rules: view.rules ?? [],
       nSamples: view.nSamples,
       nTotal: view.nTotal,
       note: `Copy number counts ${n} of ${caller.n_profiled} ${caller.label}-profiled samples.`,
       changeHref: home,
-      onChange: (next) => store.set({ cohort: filterToText(next, view.cohort), sample: null }),
+      onChange: (next, ruleTexts = currentRules) => store.set({
+        cohort: joinCohortText(filterToText(next, view.cohort), ruleTexts),
+        sample: null,
+      }),
     });
   }
 
