@@ -37,6 +37,7 @@
 //   --section-rule  the fine line after a section heading
 //   --meter       the filled part of a coverage bar (Cohort overview)
 //   --gain/--loss copy-number data (see _variables.scss)
+//   --mut-1 … --mut-6  mutation classes (see _variables.scss)
 // ---------------------------------------------
 
 
@@ -73,6 +74,14 @@
 
   --gain:       #{$gain-light};
   --loss:       #{$loss-light};
+
+  // mutation classes, legend order (--mut-1 is Missense …)
+  --mut-1: #{$mut-missense-light};
+  --mut-2: #{$mut-frameshift-light};
+  --mut-3: #{$mut-nonsense-light};
+  --mut-4: #{$mut-splice-light};
+  --mut-5: #{$mut-inframe-light};
+  --mut-6: #{$mut-startstop-light};
 }
 
 
@@ -106,4 +115,12 @@
 
   --gain:       #{$gain-dark};
   --loss:       #{$loss-dark};
+
+  // mutation classes, legend order (--mut-1 is Missense …)
+  --mut-1: #{$mut-missense-dark};
+  --mut-2: #{$mut-frameshift-dark};
+  --mut-3: #{$mut-nonsense-dark};
+  --mut-4: #{$mut-splice-dark};
+  --mut-5: #{$mut-inframe-dark};
+  --mut-6: #{$mut-startstop-dark};
 }

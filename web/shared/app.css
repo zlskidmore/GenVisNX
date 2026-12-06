@@ -32,6 +32,12 @@
   --meter: color-mix(in srgb, #4b2948 65%, transparent);
   --gain: #ec4647;
   --loss: #257de0;
+  --mut-1: #257de0;
+  --mut-2: #f47230;
+  --mut-3: #00b894;
+  --mut-4: #f2a600;
+  --mut-5: #ee7fac;
+  --mut-6: #008a17;
   color-scheme: light dark; /* native controls (scrollbars ...) follow too */
 }
 
@@ -56,6 +62,12 @@
     --meter: #8c7853;
     --gain: #eb6263;
     --loss: #338ced;
+    --mut-1: #338ced;
+    --mut-2: #e76624;
+    --mut-3: #00a888;
+    --mut-4: #d28e05;
+    --mut-5: #e24d8b;
+    --mut-6: #0aac23;
   }
 }
 /* ── the page forces one or the other ──────────────────────── */
@@ -78,6 +90,13 @@
   --meter: #8c7853;
   --gain: #eb6263;
   --loss: #338ced;
+  --mut-1: #338ced;
+  --mut-2: #e76624;
+  --mut-3: #00a888;
+  --mut-4: #d28e05;
+  --mut-5: #e24d8b;
+  --mut-6: #0aac23;
+  color-scheme: dark; /* scrollbars, dropdowns: dark even on a light OS */
 }
 
 :root[data-theme=light] {
@@ -99,6 +118,13 @@
   --meter: color-mix(in srgb, #4b2948 65%, transparent);
   --gain: #ec4647;
   --loss: #257de0;
+  --mut-1: #257de0;
+  --mut-2: #f47230;
+  --mut-3: #00b894;
+  --mut-4: #f2a600;
+  --mut-5: #ee7fac;
+  --mut-6: #008a17;
+  color-scheme: light;
 }
 
 /* ═════════════════════════════════════════════════════════════════
@@ -332,6 +358,9 @@ body.app {
     flex-wrap: wrap;
     gap: 4px;
   }
+  .theme-toggle {
+    margin: 0 0 0 auto;
+  } /* the far right of the bar */
   .app-nav-link {
     border-left: none;
     border-bottom: 3px solid transparent;
@@ -832,5 +861,88 @@ body.app {
   }
   .section-body {
     padding-left: 10px;
+  }
+}
+/* ═════════════════════════════════════════════════════════════════
+   The light / dark switch (shared/theme.js), bottom of the sidebar
+      The website's switch (its _mixins.scss, "on/off theme switch"):
+      a gunmetal pill holding a sun and a moon; only one shows.
+
+        dark:   (        ☾ )      moon on the right, copper
+        light:  ( ☀        )      sun on the left, gold
+
+      The website hides its checkbox with display:none. Here it is
+      made invisible but kept in place, so Tab can still reach it and
+      Space still flips it; the pill shows the focus ring instead.
+   ═════════════════════════════════════════════════════════════════ */
+.theme-toggle {
+  position: relative;
+  margin: 22px 8px 0;
+}
+
+/* ── the checkbox: invisible, still focusable ──────────────────── */
+.theme-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+/* ── the pill ──────────────────────────────────────────────────── */
+.theme-toggle label {
+  position: relative;
+  display: block;
+  width: 50px;
+  height: 26px;
+  background-color: #2e3138;
+  border-radius: 26px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.theme-toggle input:checked + label {
+  /* the website lightens the pill 5% in light mode */
+  background-color: color-mix(in srgb, #2e3138 90%, white);
+}
+
+.theme-toggle input:focus-visible + label {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── the two icons: both always there, one faded out ───────────── */
+.theme-toggle .icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  line-height: 1;
+  transition: opacity 0.3s ease;
+}
+
+.theme-toggle .sun {
+  left: 8px;
+  opacity: 0;
+  color: #D4AF37;
+}
+
+.theme-toggle .moon {
+  right: 8px;
+  opacity: 1;
+  color: #A0522D;
+}
+
+.theme-toggle input:checked + label .sun {
+  opacity: 1;
+}
+
+.theme-toggle input:checked + label .moon {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle label, .theme-toggle .icon {
+    transition: none;
   }
 }

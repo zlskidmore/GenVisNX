@@ -100,6 +100,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `web/cohort-sections` | [docs/branches/22-cohort-sections.md](docs/branches/22-cohort-sections.md) | ready for review (built on the one above). Elbow section heading; Cohort page in three sections |
 | `web/analysis-sections` | [docs/branches/23-analysis-sections.md](docs/branches/23-analysis-sections.md) | ready for review (built on the one above). Section headings on Copy number and Mutations |
 | `mut/lollipop` | [docs/branches/24-mut-lollipop.md](docs/branches/24-mut-lollipop.md) | ready for review (built on the one above). Click a gene in the oncoprint: a lollipop plot on its GTF gene model, non-coding variants below, a side panel per site |
+| `web/theme-toggle` | [docs/branches/25-theme-toggle.md](docs/branches/25-theme-toggle.md) | ready for review (built on the one above). Light / dark switch in the sidebar, remembered across pages |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

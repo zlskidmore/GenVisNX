@@ -18,6 +18,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Copy number · GenVisNX</title>
 
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
   <!-- fonts and icons: the same ones the website loads -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

@@ -10,6 +10,7 @@
 //      │ MODULES      │
 //      │ ○ Copy number│   one link per module in cohort.json
 //      │              │
+//      │ (☀ ☾)        │   the light / dark switch (shared/theme.js)
 //      └──────────────┘
 //
 //  The list of modules comes from cohort.json, not from this file, so
@@ -31,6 +32,7 @@
 // ═════════════════════════════════════════════════════════════════
 
 import { APP_ROOT, cohortTextFromHash, hashWithCohortText, loadCohort } from "./cohort.js";
+import { createThemeToggle } from "./theme.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -108,7 +110,10 @@ export function renderNav(container, current, modules, cohortText = "") {
     list.append(item);
   }
 
-  container.replaceChildren(brand, cohortLink, heading, list);
+  // ── the light / dark switch (shared/theme.js) ────────────────
+  const toggle = createThemeToggle();
+
+  container.replaceChildren(brand, cohortLink, heading, list, toggle);
 }
 
 

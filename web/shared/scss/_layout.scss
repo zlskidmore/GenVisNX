@@ -90,6 +90,7 @@ body.app {
   .app-nav-brand { margin: 0 8px 0 0; font-size: 22px; }
   .app-nav-heading { display: none; }
   .app-nav-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .theme-toggle { margin: 0 0 0 auto; }          /* the far right of the bar */
   .app-nav-link { border-left: none; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
   .app-nav-link[aria-current="page"] { border-bottom-color: var(--accent); }
 }

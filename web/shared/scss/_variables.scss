@@ -98,6 +98,19 @@ $loss-light: #257de0;   // copy-number loss, light mode
 $gain-dark: #eb6263;    // copy-number gain, dark mode
 $loss-dark: #338ced;    // copy-number loss, dark mode
 
+// Mutation classes (the Mutations page), in legend order
+// (mutation/js/consequence.js): blue, orange, aqua, yellow, magenta,
+// green. Dark mode has its own steps of the same hues, checked
+// against the dark background. Moved here from mutation/index.html
+// so the light / dark switch reaches them too.
+//                      light     dark
+$mut-missense-light:   #257de0;  $mut-missense-dark:   #338ced;
+$mut-frameshift-light: #f47230;  $mut-frameshift-dark: #e76624;
+$mut-nonsense-light:   #00b894;  $mut-nonsense-dark:   #00a888;
+$mut-splice-light:     #f2a600;  $mut-splice-dark:     #d28e05;
+$mut-inframe-light:    #ee7fac;  $mut-inframe-dark:    #e24d8b;
+$mut-startstop-light:  #008a17;  $mut-startstop-dark:  #0aac23;
+
 // ---------------------------------------------
 // Fonts
 //

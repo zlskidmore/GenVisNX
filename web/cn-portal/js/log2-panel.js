@@ -280,7 +280,8 @@ export function createLog2Panel(container, readout, { onPan, onHover } = {}) {
     ctx.rect(size.left, size.top - 6, size.right - size.left, size.bottom - size.top + 12);
     ctx.clip();
 
-    // colours come from the CSS tokens, so dark mode just works
+    // colours come from the CSS tokens, read now; when the theme
+    // changes, the "themechange" listener below paints again
     const css = getComputedStyle(container);
     const colours = {
       gain: css.getPropertyValue("--gain").trim(),
@@ -292,6 +293,12 @@ export function createLog2Panel(container, readout, { onPan, onHover } = {}) {
     paintSample(data, fade, colours);
     ctx.restore();
   }
+
+  // A canvas keeps the colours it was painted with, so repaint when
+  // the light / dark theme changes (shared/theme.js fires this)
+  document.addEventListener("themechange", () => {
+    if (data) drawBins();
+  });
 
   function paintSample(sample, alpha, colours) {
     if (alpha <= 0) return;

@@ -19,6 +19,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mutations · GenVisNX</title>
 
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
   <!-- fonts and icons: the same ones the website loads -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,30 +37,11 @@
   <style>
     /* ═════════════════════════════════════════════════════════════
        1. Mutation-class colours
-          The app's validated categorical order (blue, orange, aqua,
-          yellow, magenta, green), one slot per class in legend order
-          (js/consequence.js). Dark mode gets its own steps of the same
-          hues, checked against the dark surface.
+          --mut-1 … --mut-6 (light and dark) now live with the app's
+          other colours in shared/scss/_variables.scss and _mixins.scss,
+          so the light / dark switch reaches them. Here: which class
+          uses which slot.
        ═════════════════════════════════════════════════════════════ */
-    :root {
-      --mut-1: #257de0;   /* Missense        */
-      --mut-2: #f47230;   /* Frameshift      */
-      --mut-3: #00b894;   /* Nonsense        */
-      --mut-4: #f2a600;   /* Splice site     */
-      --mut-5: #ee7fac;   /* In-frame indel  */
-      --mut-6: #008a17;   /* Start/stop lost */
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --mut-1: #338ced;
-        --mut-2: #e76624;
-        --mut-3: #00a888;
-        --mut-4: #d28e05;
-        --mut-5: #e24d8b;
-        --mut-6: #0aac23;
-      }
-    }
-
     /* one rule per class: used by the plot's rects AND the legend's swatches */
     .mut-missense   { fill: var(--mut-1); background: var(--mut-1); }
     .mut-frameshift { fill: var(--mut-2); background: var(--mut-2); }

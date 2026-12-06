@@ -8,10 +8,9 @@
 //      ... unless the page says data-theme="light" on <html>.
 //   3. data-theme="dark" on <html> forces dark.
 //
-// The website switches with data-theme (its toggle in the navbar).
-// GenVisNX has no toggle yet, so today rule 2 does the work: the app
-// follows the OS. The data-theme rules are here so a toggle could be
-// added later without touching this file.
+// The switch at the bottom of the sidebar (shared/theme.js) sets
+// data-theme, like the website's toggle. Until you use it, rule 2
+// does the work: the app follows the OS.
 // ---------------------------------------------
 
 /* ── light is the default ──────────────────────────────────── */
@@ -30,8 +29,10 @@
 /* ── the page forces one or the other ──────────────────────── */
 :root[data-theme="dark"] {
   @include dark-theme;
+  color-scheme: dark;    /* scrollbars, dropdowns: dark even on a light OS */
 }
 
 :root[data-theme="light"] {
   @include light-theme;
+  color-scheme: light;
 }

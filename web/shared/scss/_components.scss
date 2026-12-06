@@ -255,3 +255,58 @@
   }
   .section-body { padding-left: 10px; }
 }
+
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The light / dark switch (shared/theme.js), bottom of the sidebar
+      The website's switch (its _mixins.scss, "on/off theme switch"):
+      a gunmetal pill holding a sun and a moon; only one shows.
+
+        dark:   (        ☾ )      moon on the right, copper
+        light:  ( ☀        )      sun on the left, gold
+
+      The website hides its checkbox with display:none. Here it is
+      made invisible but kept in place, so Tab can still reach it and
+      Space still flips it; the pill shows the focus ring instead.
+   ═════════════════════════════════════════════════════════════════ */
+.theme-toggle { position: relative; margin: 22px 8px 0; }
+
+/* ── the checkbox: invisible, still focusable ──────────────────── */
+.theme-toggle input {
+  position: absolute; opacity: 0;
+  width: 1px; height: 1px; margin: 0;
+}
+
+/* ── the pill ──────────────────────────────────────────────────── */
+.theme-toggle label {
+  position: relative; display: block;
+  width: 50px; height: 26px;
+  background-color: $dim-gray;
+  border-radius: 26px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+.theme-toggle input:checked + label {
+  /* the website lightens the pill 5% in light mode */
+  background-color: color-mix(in srgb, #{$dim-gray} 90%, white);
+}
+.theme-toggle input:focus-visible + label {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+
+/* ── the two icons: both always there, one faded out ───────────── */
+.theme-toggle .icon {
+  position: absolute; top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px; line-height: 1;
+  transition: opacity 0.3s ease;
+}
+.theme-toggle .sun  { left: 8px;  opacity: 0; color: $Metallic_Gold; }
+.theme-toggle .moon { right: 8px; opacity: 1; color: $Dark_Copper; }
+.theme-toggle input:checked + label .sun  { opacity: 1; }
+.theme-toggle input:checked + label .moon { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle label, .theme-toggle .icon { transition: none; }
+}
