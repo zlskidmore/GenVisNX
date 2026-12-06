@@ -7,13 +7,16 @@
 //    sv-vcf.js             SV VCF → one event per structural variant
 //    sv-data.js            events → what the cohort shows; type names; fusions
 //    circos-geometry.js    where a base goes on the circle, or unrolled (pure maths)
-//    circos-plot.js        drawing it (D3)
-//    breakpoint-genes.js   which gene a breakpoint falls in
+//    circos-plot.js        drawing it (D3): roll, unroll, zoom, pan
+//    sv-gene-track.js      genes and exons under the zoomed-in chromosome
+//    breakpoint-genes.js   which gene (and exon) a breakpoint falls in
 //    sv-panel.js           the side panel for the hovered / clicked event
 //    main.js               this file: loading, the cohort, the controls
 //
 //  WHAT'S IN THE ADDRESS BAR
 //    #chrom=chr3          the unrolled chromosome (click one on the circle)
+//    #win=60000000-61000000   the part of it in view, zero-based bp
+//                         (drag across the ideogram to zoom; absent = all of it)
 //    #cohort=…            the cohort from the home page (same as every page)
 //    ?vcf=data/…/x.vcf    a different VCF, relative to web/  (optional)
 //
@@ -26,9 +29,10 @@
 import { parseSvVcf } from "./sv-vcf.js";
 import { buildSvView, chromSummary, TYPES } from "./sv-data.js";
 import { createCircos } from "./circos-plot.js";
+import { clampView } from "./circos-geometry.js";
 import { createGeneLookup } from "./breakpoint-genes.js";
 import { renderSvPanel } from "./sv-panel.js";
-import { GRCH38, normalizeChrom } from "./genome.js";
+import { CHROM_BY_NAME, GRCH38, normalizeChrom } from "./genome.js";
 import { startNav } from "../../shared/nav.js";
 import {
   APP_ROOT, cohortTextFromHash, fieldValue, filterFields, filterToText, hashWithCohortText,
@@ -56,6 +60,8 @@ const el = {
   source: document.querySelector("#source"),
   file: document.querySelector("#vcf-file"),
   chrom: document.querySelector("#chrom"),
+  zoomOut: document.querySelector("#zoom-out"),
+  zoomAll: document.querySelector("#zoom-all"),
   legend: document.querySelector("#legend"),
   headline: document.querySelector("#headline"),
   body: document.querySelector("#circos-body"),
@@ -75,16 +81,19 @@ const plot = createCircos(el.chart, {
     selectedKey = event.key === selectedKey ? null : event.key;   // a second click lets go
     redrawSelection();
   },
-  onChrom: (chrom) => setHash({ chrom: chrom === chromFromHash() ? null : chrom }),
+  onChrom: (chrom) => setHash({ chrom: chrom === chromFromHash() ? null : chrom, win: null }),
+  onView: (view) => setHash({ win: view }),
+  getGenes: (chrom) => lookupGenes.table(chrom),
 });
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. The page's own setting in the hash (chrom=)
+//  2. The page's own settings in the hash (chrom=, win=)
 // ─────────────────────────────────────────────────────────────────
-//  hashWithCohortText / cohortTextFromHash look after cohort=; this
-//  looks after chrom= and leaves everything else alone. No chromosome
-//  (the whole circle) is left OUT of the URL, so links stay short.
+//  hashWithCohortText / cohortTextFromHash look after cohort=; these
+//  look after chrom= and win= and leave everything else alone. A
+//  setting at its default (the whole circle, the whole chromosome) is
+//  left OUT of the URL, so links stay short.
 
 // One of this page's settings from the address, or null
 function hashParam(key) {
@@ -95,11 +104,31 @@ function hashParam(key) {
 // The unrolled chromosome ("chr3"), or null for the whole circle
 const chromFromHash = () => normalizeChrom(hashParam("chrom") ?? "");
 
-// Write the page's settings into the address; Back steps through them
-function setHash({ chrom = chromFromHash(), cohort = cohortTextFromHash(location.hash) }) {
+// The zoomed-in view of that chromosome, [lo, hi], or null for all of it.
+// "60000000-61000000" → [60000000, 61000000], kept on the chromosome.
+function winFromHash() {
+  const chrom = chromFromHash();
+  const m = /^(\d+)-(\d+)$/.exec(hashParam("win") ?? "");
+  if (!chrom || !m) return null;
+  const length = CHROM_BY_NAME.get(chrom).length;
+  const view = clampView([Number(m[1]), Number(m[2])], length);
+  return view[0] === 0 && view[1] === length ? null : view;
+}
+
+// Write the page's settings into the address; Back steps through them.
+// A new chromosome starts with all of it in view (win left out).
+function setHash({
+  chrom = chromFromHash(), win = chrom === chromFromHash() ? winFromHash() : null,
+  cohort = cohortTextFromHash(location.hash),
+}) {
+  if (win && chrom && win[0] <= 0 && win[1] >= CHROM_BY_NAME.get(chrom).length) win = null;
   const others = location.hash.replace(/^#/, "").split("&")
-    .filter((p) => p && !p.startsWith("cohort=") && !p.startsWith("chrom="));
-  const parts = [chrom && `chrom=${chrom}`, ...others].filter(Boolean);
+    .filter((p) => p && !p.startsWith("cohort=") && !p.startsWith("chrom=") && !p.startsWith("win="));
+  const parts = [
+    chrom && `chrom=${chrom}`,
+    chrom && win && `win=${Math.round(win[0])}-${Math.round(win[1])}`,
+    ...others,
+  ].filter(Boolean);
   location.hash = hashWithCohortText(parts.length ? "#" + parts.join("&") : "", cohort);
 }
 
@@ -194,7 +223,10 @@ async function render({ animate = false } = {}) {
   if (!loaded) return;
   const ticket = ++latestRender;
   const chrom = chromFromHash();
+  const win = winFromHash();
   el.chrom.value = chrom ?? "";
+  el.zoomOut.hidden = el.zoomAll.hidden = !chrom;
+  el.zoomOut.disabled = el.zoomAll.disabled = !win;
 
   // ── a. the cohort ──────────────────────────────────────────────
   const { samples, view } = await cohortSamples(loaded.vcf.samples, cohortTextFromHash(location.hash));
@@ -209,16 +241,16 @@ async function render({ animate = false } = {}) {
   if (!sv.events.some((e) => e.key === selectedKey)) selectedKey = null;   // gone from this cohort
   if (hovered && !sv.events.some((e) => e.key === hovered.key)) hovered = null;
 
-  renderText(sv, chrom);
+  renderText(sv, chrom, win);
   renderLegend(chrom);
-  plot.draw({ events: sv.events, cytobands }, { chrom, selectedKey, animate });
+  plot.draw({ events: sv.events, cytobands }, { chrom, view: win, selectedKey, animate });
   renderPanel();
 }
 
 // ── A click on a curve: redraw only the highlight and the panel ──
 function redrawSelection() {
   if (!current) return;
-  plot.draw({ events: current.sv.events, cytobands }, { chrom: chromFromHash(), selectedKey });
+  plot.draw({ events: current.sv.events, cytobands }, { chrom: chromFromHash(), view: winFromHash(), selectedKey });
   renderPanel();
 }
 
@@ -274,7 +306,7 @@ function renderBanner(view, nShown) {
 //  The headline is the one sentence a reader should take away; the
 //  note says what was read but NOT drawn, so nothing disappears
 //  silently.
-function renderText(sv, chrom) {
+function renderText(sv, chrom, win) {
   const n = sv.nSamples;
   const pct = (k) => (n ? Math.round((100 * k) / n) : 0);
   const plural = (k, word) => `${formatCount(k)} ${word}${k === 1 ? "" : "s"}`;
@@ -287,6 +319,13 @@ function renderText(sv, chrom) {
     el.headline.innerHTML = `<strong>${chrom}</strong>: ${plural(s.intra.length, "event")} within the chromosome `
       + `and ${plural(s.inter.length, "translocation")} to others (dotted), `
       + `in <strong>${s.nSamples} of ${n}</strong> samples (${pct(s.nSamples)}%).`;
+    if (win) {
+      // zoomed in: how many of those have a breakpoint in view
+      const inView = (bp) => bp.chrom === chrom && bp.pos - 1 >= win[0] && bp.pos - 1 < win[1];
+      const k = [...s.intra, ...s.inter].filter((e) => inView(e.a) || inView(e.b)).length;
+      el.headline.innerHTML += ` In view, ${chrom}:${formatCount(win[0] + 1)}–${formatCount(win[1])}: `
+        + `<strong>${plural(k, "event")}</strong> with a breakpoint here.`;
+    }
   } else if (sv.events.length === 0) {
     el.headline.textContent = `None of the ${n} samples has a structural variant.`;
   } else {
@@ -364,12 +403,25 @@ function renderPanel() {
     nSamples: current?.sv.nSamples ?? 0,
     genes: event ? genesFor(event) : undefined,
     pinned: event !== null && event.key === selectedKey,
+    onZoom: zoomToBreakpoint,
     describe: describerFor(current?.view),
     onClose: () => {
       selectedKey = null;
       redrawSelection();
     },
   });
+}
+
+//  "Zoom to" a breakpoint from the panel: unroll its chromosome and
+//  show the gene it's in (a little either side), or 100 kb around it
+//  when it isn't in a gene.
+function zoomToBreakpoint(bp, gene) {
+  const length = CHROM_BY_NAME.get(bp.chrom).length;
+  const base = bp.pos - 1;
+  const view = gene
+    ? [gene.start - (gene.end - gene.start) * 0.08 - 500, gene.end + (gene.end - gene.start) * 0.08 + 500]
+    : [base - 50_000, base + 50_000];
+  setHash({ chrom: bp.chrom, win: clampView(view, length) });
 }
 
 //  Words for a sample in the panel: the values of your PINNED category
@@ -405,11 +457,21 @@ el.chrom.replaceChildren(
   new Option("Whole genome", ""),
   ...GRCH38.map((c) => new Option(c.name, c.name)),
 );
-el.chrom.addEventListener("change", () => setHash({ chrom: el.chrom.value || null }));
+el.chrom.addEventListener("change", () => setHash({ chrom: el.chrom.value || null, win: null }));
+
+// ── zoom out (3× wider, same centre) and back to all of it ──
+el.zoomOut.addEventListener("click", () => {
+  const win = winFromHash();
+  if (!win) return;
+  const width = (win[1] - win[0]) * 3;
+  const centre = (win[0] + win[1]) / 2;
+  setHash({ win: clampView([centre - width / 2, centre + width / 2], CHROM_BY_NAME.get(chromFromHash()).length) });
+});
+el.zoomAll.addEventListener("click", () => setHash({ win: null }));
 
 // Escape rolls an unrolled chromosome back up
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && chromFromHash()) setHash({ chrom: null });
+  if (event.key === "Escape" && chromFromHash()) setHash({ chrom: null, win: null });
 });
 
 el.file.addEventListener("change", () => {

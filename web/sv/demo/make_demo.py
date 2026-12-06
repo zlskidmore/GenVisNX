@@ -95,8 +95,11 @@ CHROMS = list(CHROM_LENGTHS)
 #  2. The planted events
 # ─────────────────────────────────────────────────────────────────
 #
-#   Each fusion: two breakpoint WINDOWS (inside the genes' introns,
-#   GRCh38, one-based), how the pieces join, which subtype carries it
+#   Each fusion: two breakpoint WINDOWS, each inside one INTRON of the
+#   gene's Ensembl canonical transcript (GRCh38, one-based; checked
+#   against the GENCODE gene files), so the joined exons are the
+#   classic ones: BCR exons 1-14 + ABL1 from exon 2, TMPRSS2 exon 1 +
+#   ERG from exon 4, EML4 exons 1-13 + ALK from exon 20. how the pieces join, which subtype carries it
 #   most, and how often.
 #
 #     kind   "BND" → two records (translocation)
@@ -106,20 +109,20 @@ CHROMS = list(CHROM_LENGTHS)
 # ─────────────────────────────────────────────────────────────────
 PLANTED = [
     {"name": "BCR-ABL1", "kind": "BND", "join": "3to5",
-     "a": ("chr22", 23_289_600, 23_292_600),           # BCR, the M-bcr region
-     "b": ("chr9", 130_720_000, 130_835_000),          # ABL1, intron 1
+     "a": ("chr22", 23_290_450, 23_292_500),           # BCR intron 14 (the M-bcr region)
+     "b": ("chr9", 130_836_000, 130_853_500),          # ABL1 intron 1 (after exon 1a)
      "subtype": "Subtype A", "rate": 0.28, "records": 3},
     {"name": "TMPRSS2-ERG", "kind": "DEL",
-     "a": ("chr21", 38_445_000, 38_500_000),           # ERG, intron 3
-     "b": ("chr21", 41_508_000, 41_520_000),           # TMPRSS2, intron 1
+     "a": ("chr21", 38_425_000, 38_444_000),           # ERG intron 3
+     "b": ("chr21", 41_499_000, 41_507_500),           # TMPRSS2 intron 1
      "subtype": "Subtype B", "rate": 0.30, "records": 3},
     {"name": "MYC-IGH", "kind": "BND", "join": "5to3",
      "a": ("chr8", 127_600_000, 127_730_000),          # just upstream of MYC
      "b": ("chr14", 105_600_000, 105_860_000),         # IGH switch regions
      "subtype": "Subtype C", "rate": 0.18, "records": 2},
     {"name": "EML4-ALK", "kind": "INV",
-     "a": ("chr2", 29_223_400, 29_224_200),            # ALK, intron 19
-     "b": ("chr2", 42_260_000, 42_265_000),            # EML4, intron 13
+     "a": ("chr2", 29_224_000, 29_225_300),            # ALK intron 19
+     "b": ("chr2", 42_296_000, 42_300_800),            # EML4 intron 13 (EML4-ALK "variant 1")
      "subtype": None, "rate": 0.04, "records": 2},
 ]
 
@@ -287,6 +290,10 @@ class Writer:
 # ─────────────────────────────────────────────────────────────────
 def main():
     rng = random.Random(SEED)
+    # The planted breakpoints get their OWN random stream. randint()
+    # uses a varying number of draws, so moving a window would otherwise
+    # reshuffle every event after it (who carries what, the background).
+    place_rng = random.Random(SEED + 3)
     sheet = read_cohort()
 
     # ── a. the sequenced samples: a fixed random subset, in sheet order ─
@@ -314,7 +321,7 @@ def main():
             if not group:
                 continue
             (ca, sa, ea), (cb, sb, eb) = plant["a"], plant["b"]
-            event(plant["kind"], (ca, rng.randint(sa, ea)), (cb, rng.randint(sb, eb)),
+            event(plant["kind"], (ca, place_rng.randint(sa, ea)), (cb, place_rng.randint(sb, eb)),
                   sorted(group, key=samples.index), join=plant.get("join"))
 
     # ── c. CDKN2A: a different deletion in every carrier ───────────

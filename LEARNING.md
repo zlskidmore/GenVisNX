@@ -102,7 +102,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `mut/lollipop` | [docs/branches/24-mut-lollipop.md](docs/branches/24-mut-lollipop.md) | ready for review (built on the one above). Click a gene in the oncoprint: a lollipop plot on its GTF gene model, non-coding variants below, a side panel per site |
 | `web/theme-toggle` | [docs/branches/25-theme-toggle.md](docs/branches/25-theme-toggle.md) | ready for review (built on the one above). Light / dark switch in the sidebar, remembered across pages |
 | `chore/cleanup` | [docs/branches/26-cleanup.md](docs/branches/26-cleanup.md) | ready for review (built on the one above). Shared helpers (dom.js, format.js), shared page CSS, missing comments |
-| `sv/circos` | [docs/branches/27-sv-circos.md](docs/branches/27-sv-circos.md) | ready for review (built on `docs/readme`). Structural variants: a circos plot from a Manta-style VCF, a hover panel with read support and genes, click a chromosome to unroll it |
+| `sv/circos` | [docs/branches/27-sv-circos.md](docs/branches/27-sv-circos.md) | ready for review (built on `docs/readme`). Structural variants: a circos plot from a Manta-style VCF, a hover panel with read support and genes, click a chromosome to unroll it, zoom in to genes and numbered exons, and see which exons a fusion joins |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

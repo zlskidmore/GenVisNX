@@ -7,10 +7,11 @@
 //    │ ━ Translocation · t(9;22)            │   genes; else the kind of event
 //    │ 6 of 140 samples (4%)                │
 //    │                                      │
-//    │ Breakpoint A   chr9:130,854,000      │
-//    │   Gene         ABL1 (+)              │   from the gene files, looked up
-//    │ Breakpoint B   chr22:23,290,555      │   when the panel opens
-//    │   Gene         BCR (+)               │
+//    │ Breakpoint A   chr9:130,840,112  ⌕   │   ⌕ zooms the unrolled view to it
+//    │   Genes        ABL1 (+), intron 1    │   from the gene files, looked up
+//    │ Breakpoint B   chr22:23,291,005  ⌕   │   when the panel opens
+//    │   Genes        BCR (+), intron 14    │
+//    │ Exons joined   BCR 1–14 → ABL1 2–11  │   what a fusion transcript keeps
 //    │ Joined         5′ of B → 3′ of A …   │
 //    │ VCF ID · QUAL · precision            │
 //    │                                      │
@@ -22,7 +23,7 @@
 //  Plain DOM, no D3: it's a list, not a chart.
 //
 //  USE IT
-//      renderSvPanel(container, event, { nSamples, genes, pinned, describe, onClose })
+//      renderSvPanel(container, event, { nSamples, genes, pinned, describe, onClose, onZoom })
 //      renderSvPanel(container, null)             the empty hint
 //
 //    genes      { a, b } from breakpoint-genes.js, `undefined` while
@@ -30,10 +31,11 @@
 //    pinned     true when the event was CLICKED (shows the × button);
 //               false when it's only hovered
 //    describe(sampleId) → ["Subtype A", "primary"]: extra words per sample
+//    onZoom(breakpoint, gene | null)   a "zoom" button was pressed
 // ═════════════════════════════════════════════════════════════════
 
 import { make, formatCount } from "../../shared/dom.js";
-import { mainGene } from "./breakpoint-genes.js";
+import { keptExons, mainGene, regionWords } from "./breakpoint-genes.js";
 import {
   eventSpan, formatPosition, formatSize, fusionName, isIntra, orderedPair, typeLabel,
 } from "./sv-data.js";
@@ -55,7 +57,7 @@ const JOIN_WORDS = {
 //  2. The panel
 // ─────────────────────────────────────────────────────────────────
 export function renderSvPanel(container, event, {
-  nSamples = 0, genes, pinned = false, describe = () => [], onClose,
+  nSamples = 0, genes, pinned = false, describe = () => [], onClose, onZoom,
 } = {}) {
   // ── a. nothing chosen: say what to do ────────────────────────
   if (!event) {
@@ -90,12 +92,19 @@ export function renderSvPanel(container, event, {
   // ── c. the facts, as a two-column table ──────────────────────
   const facts = make("dl", "panel-fields");
   const row = (key, value, className) => {
-    facts.append(make("dt", className, key), make("dd", className, value));
+    const dd = make("dd", className);
+    dd.append(value);
+    facts.append(make("dt", className, key), dd);
+    return dd;
   };
-  row("Breakpoint A", positionWords(event.a));
-  row("Genes", geneWords(genes, "a"), "indent");
-  row("Breakpoint B", positionWords(event.b));
-  row("Genes", geneWords(genes, "b"), "indent");
+  for (const side of ["a", "b"]) {
+    const bp = event[side];
+    const where = row(`Breakpoint ${side.toUpperCase()}`, positionWords(bp));
+    if (onZoom) where.append(" ", zoomButton(() => onZoom(bp, genes ? mainGene(genes[side]) : null)));
+    row("Genes", geneWords(genes, side), "indent");
+  }
+  const exons = fusionExons(fusion, genes);
+  if (exons) row("Exons joined", exons);
   if (event.join) row("Joined", JOIN_WORDS[event.join]);
   if (fusion && !fusion.inFrame) row("Fusion", "the two genes face opposite ways: no fusion transcript");
   row("Precision", event.imprecise ? "imprecise (from read pairs only)" : "precise (split reads)");
@@ -167,17 +176,47 @@ function positionWords(bp) {
   return `${formatPosition(bp)}${ci}`;
 }
 
-// "ABL1 (+)", "none (120 kb upstream of MYC)", "loading…", …
+// "ABL1 (+), intron 1 of 11", "none; 120 kb upstream of MYC", "looking up…", …
+// Only the first gene gets its exon / intron: it's the one named in a fusion.
 function geneWords(genes, side) {
   if (genes === undefined) return "looking up…";
   if (genes === null || !genes[side]) return "no gene files (see the README, §3b)";
   const { inside, nearest } = genes[side];
   if (inside.length) {
-    const shown = inside.slice(0, 4).map((g) => `${g.name} (${g.strand})`).join(", ");
-    return inside.length > 4 ? `${shown} +${inside.length - 4} more` : shown;
+    const [first, ...rest] = inside;
+    const where = first.region ? `, ${regionWords(first.region)}` : "";
+    const others = rest.slice(0, 3).map((g) => `${g.name} (${g.strand})`);
+    const more = rest.length > 3 ? [`+${rest.length - 3} more`] : [];
+    return [`${first.name} (${first.strand})${where}`, ...others, ...more].join("; ");
   }
   if (nearest) return `none; ${formatSize(nearest.distance)} ${nearest.side} of ${nearest.name}`;
   return "none nearby (intergenic)";
+}
+
+// "BCR exons 1–14 → ABL1 exons 2–11": what a fusion transcript would
+// splice together (breakpoint-genes.js keptExons). null when it can't
+// be said: no fusion, the genes face opposite ways, or a break outside
+// the drawn transcripts.
+function fusionExons(fusion, genes) {
+  if (!fusion?.five || !genes) return null;
+  const five = mainGene(genes[fusion.five]);
+  const three = mainGene(genes[fusion.three]);
+  const kept5 = keptExons("5", five?.region);
+  const kept3 = keptExons("3", three?.region);
+  if (!kept5 || !kept3) return null;
+  const range = (k) => (k.from === k.to ? `exon ${k.from}` : `exons ${k.from}–${k.to}`) + (k.partial ? " (cut)" : "");
+  return `${five.name} ${range(kept5)} → ${three.name} ${range(kept3)}`;
+}
+
+// A small magnifier button: "zoom the unrolled view to this breakpoint"
+function zoomButton(onClick) {
+  const button = make("button", "zoom-to");
+  button.type = "button";
+  button.title = "Zoom to this breakpoint (its gene, with the exons)";
+  button.setAttribute("aria-label", button.title);
+  button.innerHTML = '<i class="fa-solid fa-magnifying-glass-plus" aria-hidden="true"></i>';
+  button.addEventListener("click", onClick);
+  return button;
 }
 
 // One "alt / ref" cell: the variant reads big, the reference small

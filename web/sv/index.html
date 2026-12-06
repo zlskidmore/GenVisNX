@@ -102,6 +102,43 @@
        rest itself (circos-plot.js, linkOpacity) */
     svg.circos .link.focused { filter: drop-shadow(0 0 1.5px var(--surface)); }
 
+    /* ── zooming the unrolled chromosome ──────────────────────── */
+    /* the brush: drag across the ideogram (d3.brushX draws the box) */
+    svg.circos .brush .overlay { cursor: zoom-in; }
+    svg.circos .brush .selection { fill: var(--ink-3); fill-opacity: 0.2; stroke: var(--ink-2); }
+    /* the empty space under the line: drag to pan */
+    svg.circos .pan-area { fill: transparent; cursor: grab; }
+    svg.circos .pan-area:active { cursor: grabbing; }
+
+    /* the gene track (js/sv-gene-track.js): the CN page's look */
+    svg.circos .gene .intron { stroke: var(--ink-3); stroke-width: 1; }
+    svg.circos .gene .intron.body { stroke-width: 6; }
+    svg.circos .gene .exons rect { fill: var(--ink-2); }
+    svg.circos .gene.lncRNA .exons rect, svg.circos .gene.lncRNA .intron { opacity: 0.55; }
+    svg.circos .gene-name { fill: var(--ink-2); font-size: 11px; font-style: italic; }
+    svg.circos .exon-numbers text { fill: var(--ink-3); font-size: 9px; text-anchor: middle; font-variant-numeric: tabular-nums; }
+    svg.circos .gene { cursor: zoom-in; }
+    svg.circos .gene:hover .gene-name { fill: var(--ink); }
+    svg.circos .gene-status { fill: var(--ink-3); font-size: 11px; }
+    /* a breakpoint's guide: the event's colour, faint until picked out */
+    svg.circos .guide { stroke: var(--sv); stroke-width: 1; stroke-opacity: 0.45; pointer-events: none; }
+    svg.circos .guide.focused { stroke-width: 2; stroke-opacity: 1; }
+
+    /* the zoom buttons beside the chromosome picker */
+    .zoom-buttons { display: inline-flex; gap: 6px; }
+    .small-button {
+      font: inherit; font-size: 13px; color: var(--ink-2); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+    }
+    .small-button:hover:not(:disabled) { color: var(--ink); border-color: var(--ink-3); }
+    .small-button:disabled { opacity: 0.5; cursor: default; }
+    .small-button[hidden] { display: none; }
+    /* the panel's "zoom to this breakpoint" */
+    .zoom-to {
+      background: none; border: 0; padding: 0 2px; cursor: pointer; color: var(--link); font-size: 12px;
+    }
+    .zoom-to:hover { color: var(--link-hover); }
+
     /* ── the unrolled chromosome: its axis and stem labels ────── */
     svg.circos .tick line { stroke: var(--ink-3); }
     svg.circos .tick text, svg.circos .stub-labels text { fill: var(--ink-3); font-size: 10px; }
@@ -178,6 +215,11 @@
       <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
     </label>
     <select id="chrom" aria-label="Unroll a chromosome"></select>
+    <!-- zooming the unrolled chromosome (drag across its ideogram to zoom in) -->
+    <span class="zoom-buttons">
+      <button id="zoom-out" type="button" class="small-button" hidden>Zoom out</button>
+      <button id="zoom-all" type="button" class="small-button" hidden>Whole chromosome</button>
+    </span>
     <div id="legend" class="legend" aria-label="Kinds of structural variant"></div>
   </div>
 

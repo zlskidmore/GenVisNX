@@ -6,7 +6,8 @@
 //    1. sv-vcf.js              BND ALTs, mate pairs, filters, carriers
 //    2. sv-data.js             the cohort narrows events; fusion names
 //    3. circos-geometry.js     t = 0 is the circle, t = 1 is the line
-//    4. breakpoint-genes.js    inside a gene, or near one
+//    4. breakpoint-genes.js    inside a gene, or near one; exon / intron;
+//                              which exons a fusion keeps
 //    5. the demo               the planted events are really there
 //
 //  The drawing itself is checked in the browser.
@@ -19,8 +20,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { normalizeChrom } from "../js/genome.js";
 import { parseBndAlt, parseSvVcf, readCarriers } from "../js/sv-vcf.js";
 import { buildSvView, chromSummary, formatSize, fusionName } from "../js/sv-data.js";
-import { angleOf, buildRing, polar, unroller } from "../js/circos-geometry.js";
-import { genesAt } from "../js/breakpoint-genes.js";
+import { angleOf, buildRing, clampView, MIN_VIEW_BP, polar, unroller } from "../js/circos-geometry.js";
+import { genesAt, keptExons, numberedExons, regionInGene } from "../js/breakpoint-genes.js";
 import { GRCH38 } from "../js/genome.js";
 
 
@@ -203,6 +204,22 @@ test("unroller at t = 1 is exactly the line (offset is up)", () => {
   }
 });
 
+test("unroller with a view: the view fills the line, the rest falls off its ends", () => {
+  const seg = ring.get("chr2");
+  const place = unroller(seg, 1, GEOM, [1_000_000, 2_000_000]);
+  assert.ok(close(place(1_000_000), [-300, -150]));
+  assert.ok(close(place(1_500_000), [0, -150]));
+  assert.ok(close(place(2_000_000), [300, -150]));
+  assert.ok(place(3_000_000)[0] > 300);                   // outside the view: past the end (clipped)
+});
+
+test("clampView: in order, on the chromosome, never too narrow", () => {
+  assert.deepEqual(clampView([500, 100], 1e6), [0, MIN_VIEW_BP]);           // flipped, and widened from the start
+  assert.deepEqual(clampView([-50, 2e6], 1e6), [0, 1e6]);                   // kept on the chromosome
+  assert.deepEqual(clampView([10_000, 10_100], 1e6), [9_050, 11_050]);      // widened around its centre
+  assert.deepEqual(clampView([999_900, 1e6], 1e6), [1e6 - MIN_VIEW_BP, 1e6]);
+});
+
 test("unroller halfway: still in order along the chromosome", () => {
   const seg = ring.get("chr7");
   const place = unroller(seg, 0.5, GEOM);
@@ -239,6 +256,40 @@ test("genesAt: the nearest gene, and which side of it", () => {
   assert.equal(hit.nearest.name, "C");
   assert.equal(hit.nearest.side, "upstream");
   assert.equal(hit.nearest.distance, 501);
+});
+
+
+//  A 3-exon transcript, zero-based:   [100,200)  [300,400)  [500,600)
+const FLAT = [100, 200, 300, 400, 500, 600];
+
+test("numberedExons: exon 1 is at the 5′ end", () => {
+  assert.deepEqual(numberedExons(FLAT, "+").map((e) => e.number), [1, 2, 3]);
+  assert.deepEqual(numberedExons(FLAT, "-").map((e) => e.number), [3, 2, 1]);   // still left to right
+});
+
+test("regionInGene: exons, and introns named by their 5′ exon", () => {
+  assert.deepEqual(regionInGene(FLAT, "+", 150), { kind: "exon", number: 1, of: 3 });
+  assert.deepEqual(regionInGene(FLAT, "+", 250), { kind: "intron", number: 1, of: 3 });
+  assert.deepEqual(regionInGene(FLAT, "+", 450), { kind: "intron", number: 2, of: 3 });
+  // − strand: the left intron is between exons 3 and 2, so it's intron 2
+  assert.deepEqual(regionInGene(FLAT, "-", 250), { kind: "intron", number: 2, of: 3 });
+  assert.deepEqual(regionInGene(FLAT, "-", 550), { kind: "exon", number: 1, of: 3 });
+  assert.deepEqual(regionInGene(FLAT, "+", 650), { kind: "outside", of: 3 });
+  assert.deepEqual(regionInGene(FLAT, "+", 200), { kind: "intron", number: 1, of: 3 });   // half-open: 200 is past exon 1
+});
+
+test("keptExons: the 5′ partner up to the break, the 3′ partner from it", () => {
+  const intron13 = { kind: "intron", number: 13, of: 23 };
+  assert.deepEqual(keptExons("5", intron13), { from: 1, to: 13, partial: false });
+  assert.deepEqual(keptExons("3", { kind: "intron", number: 19, of: 29 }), { from: 20, to: 29, partial: false });
+  assert.deepEqual(keptExons("3", { kind: "exon", number: 4, of: 10 }), { from: 4, to: 10, partial: true });
+  assert.equal(keptExons("5", { kind: "outside", of: 3 }), null);
+});
+
+test("genesAt: the gene's region comes along when exons are known", () => {
+  const table = { ...GENES, exons: [[100, 120, 180, 200], [150, 400], [1000, 2000]] };
+  const [a] = genesAt(table, 151).inside;                 // base 150: in A's intron
+  assert.deepEqual(a.region, { kind: "intron", number: 1, of: 2 });
 });
 
 

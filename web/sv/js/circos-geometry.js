@@ -95,6 +95,11 @@ export function angleOf(segment, pos) {
 //              lineY      where the flat line sits (y, from the centre)
 //              lineWidth  how long the flat line is
 //
+//  view      [lo, hi]: the part of the chromosome that fills the line
+//            (default: all of it). Zooming in on the flat line narrows
+//            it. The plot only narrows it once t = 1: a zoomed window
+//            on a half-rolled arc would mean nothing.
+//
 //  Returns  place(pos, offset = 0) → [x, y]
 //
 //  THE MATHS, in words. Walk a distance s along an arc of curvature κ,
@@ -106,7 +111,7 @@ export function angleOf(segment, pos) {
 //  0, a straight line; we switch to that exactly at κ = 0 to avoid
 //  dividing by zero.
 // ─────────────────────────────────────────────────────────────────
-export function unroller(segment, t, geom) {
+export function unroller(segment, t, geom, view = [0, segment.length]) {
   const { r, lineY, lineWidth } = geom;
 
   // ── a. the three things that change with t ──────────────────────
@@ -121,8 +126,12 @@ export function unroller(segment, t, geom) {
   const N = [-Math.sin(facing), Math.cos(facing)];
 
   return (pos, offset = 0) => {
-    // how far along the arc, from its middle (− = toward the start)
-    const s = (pos / segment.length - 0.5) * length;
+    // how far along the arc, from the view's middle (− = toward the
+    // start). With the whole chromosome as the window, the middle is
+    // the chromosome's middle. Zoomed in, a base outside the window
+    // lands beyond the line's ends, and the plot clips it.
+    const [lo, hi] = view;
+    const s = ((pos - (lo + hi) / 2) / (hi - lo)) * length;
     const phi = kappa * s;                                    // how far the arc has turned
     const along = kappa === 0 ? s : Math.sin(phi) / kappa;
     const across = kappa === 0 ? 0 : (1 - Math.cos(phi)) / kappa;
@@ -171,7 +180,9 @@ export function circleControl(angleA, angleB, r) {
 }
 
 export function lineControl(p, q, { lineWidth, maxDepth }) {
-  const depth = Math.max(12, (Math.abs(q[0] - p[0]) / lineWidth) ** 0.4 * maxDepth);
+  // zoomed in, an event can be far wider than the line: no deeper than maxDepth
+  const share = Math.min(1, Math.abs(q[0] - p[0]) / lineWidth);
+  const depth = Math.max(12, share ** 0.4 * maxDepth);
   return [(p[0] + q[0]) / 2, Math.max(p[1], q[1]) + 2 * depth];
 }
 
@@ -203,4 +214,27 @@ export function bandPath(place, from, to, inner, outer, length, step = 1 / 120) 
   }
   const points = [...outerEdge, ...innerEdge.reverse()];
   return `M${points.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join("L")}Z`;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  6. A zoomed view: kept on the chromosome, and at least MIN_VIEW_BP
+// ─────────────────────────────────────────────────────────────────
+//
+//  [a, b] in either order → [lo, hi], whole bases, inside [0, length].
+//  A view narrower than MIN_VIEW_BP widens around its centre (a tiny
+//  drag would otherwise zoom to a single base).
+// ─────────────────────────────────────────────────────────────────
+export const MIN_VIEW_BP = 2_000;
+
+export function clampView([a, b], length) {
+  let lo = Math.max(0, Math.min(a, b));
+  let hi = Math.min(length, Math.max(a, b));
+  if (hi - lo < MIN_VIEW_BP) {
+    const centre = (lo + hi) / 2;
+    lo = Math.max(0, centre - MIN_VIEW_BP / 2);
+    hi = Math.min(length, lo + MIN_VIEW_BP);
+    lo = Math.max(0, hi - MIN_VIEW_BP);
+  }
+  return [Math.round(lo), Math.round(hi)];
 }

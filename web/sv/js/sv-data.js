@@ -151,9 +151,11 @@ export function chromSummary(events, chrom) {
 //  comes first. TMPRSS2-ERG. ✓
 //
 //  geneA, geneB   { name, strand } of the gene at each breakpoint, or null
-//  Returns        { name: "TMPRSS2–ERG", inFrame: true } (inFrame here
-//                 means "same direction", not a reading-frame check)
-//                 or null when either side has no gene
+//  Returns        { name: "TMPRSS2–ERG", inFrame: true, five: "b", three: "a" }
+//                 inFrame means "same direction", not a reading-frame
+//                 check; five / three say which breakpoint holds the 5′
+//                 and the 3′ partner (null when there's no fusion).
+//                 Or null when either side has no gene.
 // ─────────────────────────────────────────────────────────────────
 const MOLECULE = {
   "3to5": [["a", +1], ["b", +1]],
@@ -172,9 +174,13 @@ export function fusionName(join, geneA, geneB) {
   const sL = sense(left, dirL);
   const sR = sense(right, dirR);
 
-  if (sL === 1 && sR === 1) return { name: `${gene[left].name}–${gene[right].name}`, inFrame: true };
-  if (sL === -1 && sR === -1) return { name: `${gene[right].name}–${gene[left].name}`, inFrame: true };
-  return { name: `${geneA.name} / ${geneB.name}`, inFrame: false };
+  if (sL === 1 && sR === 1) {
+    return { name: `${gene[left].name}–${gene[right].name}`, inFrame: true, five: left, three: right };
+  }
+  if (sL === -1 && sR === -1) {
+    return { name: `${gene[right].name}–${gene[left].name}`, inFrame: true, five: right, three: left };
+  }
+  return { name: `${geneA.name} / ${geneB.name}`, inFrame: false, five: null, three: null };
 }
 
 

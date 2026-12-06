@@ -21,7 +21,15 @@
 >   and **read pairs** (encompass it). **Click** to keep it in the panel.
 > - **Click a chromosome** and its arc **unrolls** into a straight line. Events within
 >   it hang below as solid arcs. Translocations become **dotted** stems above, labelled
->   with the partner chromosome. Escape, the dropdown, or clicking it again rolls it back.
+>   with the partner chromosome. Escape, the dropdown, or the Whole genome button rolls
+  it back.
+- **Zoom into the unrolled line** (drag across the ideogram, drag empty space to pan).
+  Below ~20 Mb the **genes** rise in under the axis, from the same GTF-derived files as
+  the Copy number page. Below ~2 kb per pixel each gene shows its **exons**, numbered
+  5′ → 3′. Each breakpoint drops a thin guide line, so you can see which exons sit on
+  either side of a break. The panel says where each break falls ("ALK (−), intron 19 of
+  29") and which exons a fusion would splice together ("EML4 exons 1–13 → ALK exons
+  20–29").
 > - The cohort filter, the pinned filter strip and the banner work as on every page.
 >
 > Built on `docs/readme`.
@@ -49,14 +57,28 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
    (dotted, labelled 22) is BCR–ABL1 again.
 3. Pick **chr21** from the dropdown. chr9 rolls back up, then chr21 unrolls. The thick
    blue arc is **TMPRSS2–ERG**, a ~3 Mb deletion.
-4. Pick **chr3**. One sample (S001) has ~30 events packed into 60–110 Mb: a
+4. Pick **chr3**. One sample (S283) has ~30 events packed into 60–110 Mb: a
    **chromothripsis** pattern. Hover a few. They all name the same sample.
 5. Go to the Cohort page, keep **Subtype A** only, and come back. chr9–chr22 is now in
    28% of samples (vs 16% overall). Try Subtype B and chr21.
 6. Hover a thin curve with "none; 231 kb downstream of …" in its Genes row. That
    breakpoint is between genes, and the panel says which gene is nearest.
 
-Tests: `node --test web/` (154) and `cd engine && uv run pytest tests/test_cohort.py` (31).
+7. Zoom in on BCR–ABL1. Pin it (click the thick 9–22 curve), unroll **chr22**, then press
+   the magnifier beside Breakpoint B. The view tweens to BCR: the guide line falls
+   between exons 14 and 15. The panel's **Exons joined** row reads "BCR exons 1–14 →
+   ABL1 exons 2–11", which is the classic e14a2 transcript.
+8. Drag across the ideogram to zoom further, drag the empty space beside the arcs to
+   pan, and try **Zoom out** and **Whole chromosome**. The URL gains `win=lo-hi`; reload
+   and you land on the same window. Click a gene's bar to zoom to that gene.
+9. Pick **chr2** and hover the solid arc from ~29 Mb to ~42 Mb: the **EML4–ALK**
+   inversion. Press each magnifier in turn: the panel reads "EML4 exons 1–13 → ALK
+   exons 20–29".
+
+If you made the demo before this commit, make it again: the planted fusions moved into
+real introns, so the old VCF names no exons.
+
+Tests: `node --test web/` (160) and `cd engine && uv run pytest tests/test_cohort.py` (31).
 
 ---
 
@@ -72,7 +94,10 @@ Tests: `node --test web/` (154) and `cd engine && uv run pytest tests/test_cohor
 | 6 | `web/sv/js/breakpoint-genes.js` | One-based vs zero-based, and "upstream" depending on strand |
 | 7 | `web/sv/js/sv-panel.js` | Plain DOM. Hovered vs pinned |
 | 8 | `web/sv/js/main.js` §5c | Gene lookups cached per event, and redrawn only if the panel still shows it |
-| 9 | `engine/genvisnx/cohort.py` | One new line in `MODULES`. That's all it takes for the sidebar and Cohort page to know |
+| 9 | `web/sv/js/breakpoint-genes.js` §2–4b | `numberedExons` (exon 1 is the 5′ end, so − strand counts from the right), `regionInGene`, `keptExons` |
+| 10 | `web/sv/js/sv-gene-track.js` | The track's height grows with `geneShare`, so the arcs slide down as genes fade in. Row packing is imported from the CN page |
+| 11 | `web/sv/js/circos-plot.js` §5–6 | `goTo`: zoom out → roll up → unroll → zoom in, cancelled by a newer `sequence`. The brush and the pan drag |
+| 12 | `engine/genvisnx/cohort.py` | One new line in `MODULES`. That's all it takes for the sidebar and Cohort page to know |
 
 ---
 
@@ -114,6 +139,31 @@ ERG are both on the − strand, and the deletion keeps both pieces facing forwar
 genes read right-to-left, and TMPRSS2 (the right-hand piece) comes first. The worked
 example is in `sv-data.js` §4.
 
+**Exons are numbered from the 5′ end.** A + strand gene's exon 1 is its leftmost
+block; a − strand gene's is its rightmost. `numberedExons` sorts by position and
+reverses for −, like `rev()` on a data frame ordered by start. "Intron k" is the gap
+*after* exon k in that order, so it always sits between exons k and k + 1.
+
+**Which exons a fusion keeps.** The 5′ partner keeps everything from its start up to
+the break; the 3′ partner keeps everything from the break to its end. A break in intron
+k of the 5′ gene keeps exons 1–k. A break in intron k of the 3′ gene keeps exons
+k + 1 to the last. A break *inside* an exon keeps that exon too, marked "(cut)", because
+splicing can't tidy that up. This is `keptExons` in `breakpoint-genes.js`.
+
+**Zoom is a window, not a scale factor.** The flat line always draws `[lo, hi]` across
+the same pixels: `s = ((pos − centre) / span) · length`. Zoom tweens move the window's
+*width* on a log scale (so 100 Mb → 10 kb feels even) and its centre linearly. Curves
+whose ends fall outside are clipped by an SVG `clipPath`.
+
+**Moves can be interrupted.** Going from zoomed chr9 to chr22 is four tweens in a row.
+`goTo` is an `async` function that bumps a counter when it starts and checks it after
+each `await`: if a newer move has begun, the old one quietly stops.
+
+**Demo fusions in real introns.** The planted breakpoints are drawn from windows inside
+the canonical introns (BCR intron 14, ABL1 intron 1, EML4 intron 13, ALK intron 19,
+TMPRSS2 intron 1, ERG intron 3). They use their own random generator (`place_rng`) so
+moving them didn't reshuffle every other event in the demo.
+
 **Why the arcs aren't in proportion.** A 500 kb deletion is 0.4% of chr9, so an arc
 whose depth was proportional to its span would be flat. Depth goes as span^0.4 instead.
 Small events get a visible hump, and long ones still reach deeper.
@@ -122,7 +172,7 @@ Small events get a visible hump, and long ones still reach deeper.
 
 ## 4. Check your understanding
 
-1. The demo writes 534 events, but the headline says 466. Where did the other 68 go?
+1. The demo writes 536 events, but the headline says 469. Where did the other 67 go?
    Check your answer against the note under the plot. Why is it right that neither kind
    is drawn?
 2. A filtered translocation has two records. Why does `skipped.filtered` go up by one,
@@ -135,6 +185,12 @@ Small events get a visible hump, and long ones still reach deeper.
 5. Why is the hover dimming done in JavaScript (`linkOpacity`) rather than with a CSS
    `!important` rule? (Hint: the first version did use CSS. What happened to the curves
    of the *other* chromosomes while you hovered in the unrolled view?)
+6. ALK is on the − strand. A break in its intron 19 keeps which exons when ALK is the
+   3′ partner? Would the answer change if the break were in exon 19?
+7. Why does the gene track's height grow with `geneShare` instead of appearing at full
+   size at 20 Mb? What would the arcs do otherwise?
+8. You zoom chr9 to 130.8 Mb, then pick chr22. Why does the plot zoom *out* before it
+   rolls up, instead of rolling up the zoomed line?
 
 ---
 
@@ -144,23 +200,33 @@ Small events get a visible hump, and long ones still reach deeper.
   uses `--mut-4`?
 - **Medium:** a "minimum samples" dropdown that hides events shared by fewer than N
   samples. Where does the filter belong: `buildSvView` or the plot?
-- **Stretch:** brush to zoom *within* the unrolled chromosome. `unroller` already takes
-  a segment. What if that segment were 20–25 Mb of chr9 instead of all of it?
+- **Medium:** zoom with the mouse wheel, centred on the pointer. Which helper keeps the
+  window inside the chromosome?
+- **Stretch:** a transcript picker. The gene files keep one canonical transcript; what
+  would it take to show all of them, and which would `keptExons` use?
 
 ---
 
 ## 6. Known limitations
 
-- **Focal events are spikes.** On a 138 Mb line, a 500 kb deletion is ~2 px wide, so
-  its arc is nearly vertical. The real fix is zooming inside the chromosome (the
-  stretch exercise above).
+- **Focal events are spikes at full width.** On a 138 Mb line, a 500 kb deletion is
+  ~2 px wide. Zoom in to see it properly.
+- **Exons are thin at true scale.** Most exons are 100–200 bp in genes of 100 kb+, so
+  they're 1-px slivers until you zoom right in. Exon numbers share space greedily.
+- **One transcript per gene.** The gene files keep the canonical transcript only, so
+  exon numbers are that transcript's. A break can be intronic in it and exonic in another.
+- **An arc's far end can be off screen.** It's clipped at the edge with no label saying
+  where it goes. Hover it: the panel says.
+- **No wheel zoom.** Drag to zoom, drag to pan, or use the buttons.
+- **Clicking the flat chromosome no longer rolls it up.** The brush covers the ideogram
+  now. Use Escape, the dropdown or Whole genome.
 - **Dotted = leaves the chromosome.** In the unrolled view, translocations are dotted
   and events within the chromosome are solid (you chose this after a first version had
   it the other way round). The rule is one line: `dotted` in `setZoom`, `circos-plot.js`.
 - **Only Manta's shapes are tested.** DELLY, GRIDSS and SvABA write the same ALT and
   MATEID forms, but their read-support fields have other names (DELLY: `DR`/`DV`,
   `RR`/`RV`). Those samples are still drawn, but with no read counts.
-- **Curves aren't keyboard-reachable.** Chromosomes are (Tab, then Enter), but 466
+- **Curves aren't keyboard-reachable.** Chromosomes are (Tab, then Enter), but 469
   curves in the tab order would be a trap. A sortable event table beside the plot would
   be the accessible way in.
 - **Insertions aren't drawn.** They have one breakpoint, so there's nothing to connect.
@@ -171,7 +237,7 @@ Small events get a visible hump, and long ones still reach deeper.
 - **One inversion junction.** An inversion makes two junctions; `<INV>` records only
   one. The fusion name uses the `3to3` junction.
 - Gene and cytoband files still live under `cn-portal/data/annotation/`. A third page now
-  uses them, which adds to the case for a shared `web/data/annotation/`.
+  uses them (and `sv-gene-track.js` imports the CN page's `track-layout.js`), which adds to the case for a shared `web/data/annotation/`.
 
 ---
 
