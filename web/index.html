@@ -36,45 +36,69 @@
     .error { color: var(--gain); font-weight: 600; }
 
     /* ═════════════════════════════════════════════════════════════
-       2. The tiles (home/tiles.js)
-          A grid that wraps: two narrow tiles, then wider module
-          tiles. Each tile is a bordered box; text uses text inks only.
+       2. Cohort overview: one strip (home/overview.js)
+          Groups side by side, a thin divider between them:
+            427 Subjects │ 500 Samples │ Copy number → … │ Mutations → …
+          The strip wraps on narrow screens. Every group draws a
+          divider on its LEFT, and the strip is pulled 1px left inside
+          a clipping box, so the divider that would start each line
+          is hidden: only dividers BETWEEN groups show.
        ═════════════════════════════════════════════════════════════ */
-    .tiles {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      gap: 14px;
+    #overview { overflow: hidden; }                    /* the clipping box */
+    .overview-strip {
+      display: flex; flex-wrap: wrap; align-items: stretch;
+      row-gap: 18px;
+      margin-left: -1px;                               /* hides each line's first divider */
     }
-    .tile {
-      padding: 14px 16px;
-      border: 1px solid var(--rule); border-radius: 10px;
+    .overview-group {
+      padding: 2px 26px;
+      border-left: 1px solid var(--rule);
     }
-    .tile-module { grid-column: span 2; }            /* room for the meters */
 
-    .tile-label { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-    .tile-value {
-      margin: 4px 0 2px;
-      font-size: 32px; font-weight: 600; line-height: 1.15;
+    /* ── Subjects, Samples: a big numeral over its label ──────── */
+    .overview-stat { flex: none; min-width: 120px; }
+    .overview-value {
+      margin: 0;
+      font-size: 40px; font-weight: 600; line-height: 1.1;
       font-variant-numeric: tabular-nums;
     }
-    .tile-unit { font-size: 14px; font-weight: 400; color: var(--ink-2); }
-    .tile-note { margin: 0; font-size: 13px; color: var(--ink-2); }
+    .overview-of { font-size: 15px; font-weight: 400; color: var(--ink-2); }
+    .overview-label { margin: 2px 0 0; font-size: 15px; color: var(--ink-2); }
+    .overview-note { margin: 2px 0 0; max-width: 16ch; font-size: 12px; color: var(--ink-3); }
 
-    .tile-header { display: flex; justify-content: space-between; align-items: baseline; }
-    .tile-open { font-size: 13px; color: var(--ink); }
-
-    /* ── meters: name | bar | figures, one row per caller ─────── */
-    .meters {
-      display: grid;
-      grid-template-columns: max-content minmax(60px, 1fr) max-content;
-      gap: 6px 10px; align-items: center;
-      margin-top: 12px;
-      font-size: 13px;
+    /* ── one module: name (a link) + caller rows ─────────────── */
+    .overview-module { flex: 1 1 300px; min-width: 0; }
+    .overview-module-head {
+      display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
     }
-    .meter-name { color: var(--ink); }
+    .overview-module-name {
+      margin: 0;
+      font-family: "Playfair Display", Georgia, serif; font-weight: 700; font-size: 19px;
+    }
+    .overview-open { color: var(--heading); text-decoration: none; }
+    .overview-open:hover { color: var(--link-hover); text-decoration: underline; }
+    .overview-open .fa-arrow-right { font-size: 13px; vertical-align: 1px; }
+    .overview-module-count { font-size: 12px; color: var(--ink-3); }
+
+    /* name | figures | meter | failed / not run
+       The name column has a ceiling (10em) and cuts with "…", so a
+       long caller name can't squeeze the meter away. */
+    .caller-rows {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) max-content minmax(60px, 1fr);
+      gap: 3px 12px; align-items: center;
+      font-size: 14px;
+    }
+    .caller-name { max-width: 10em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .caller-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .caller-figures b { color: var(--ink); font-weight: 600; }
     .meter-track { height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
-    .meter-fill { height: 100%; border-radius: 4px; background: var(--ink-2); }
-    .meter-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .meter-fill { display: block; height: 100%; border-radius: 4px; background: var(--meter); }
+    /* failed / not run go on their own line, under the meter */
+    .caller-extra { grid-column: 2 / -1; margin-top: -2px; font-size: 12px; color: var(--ink-3); }
+    .caller-extra:empty { display: none; }
 
     /* ═════════════════════════════════════════════════════════════
        3. (The "Filtered view" banner is shared: shared/app.css §5)
@@ -88,10 +112,16 @@
     button:hover { border-color: var(--ink-3); }
 
     /* ═════════════════════════════════════════════════════════════
-       4. Sections below the tiles
+       4. Text under the section headings
        ═════════════════════════════════════════════════════════════ */
-    h2.section { font-size: 16px; margin: 30px 0 4px; }
-    .section-hint { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+    /* The headings themselves are shared: app.css, "section heading" */
+    .section-lede { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
+
+    /* "How filters work": the long explanation, folded away */
+    .how-to { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+    .how-to summary { cursor: pointer; width: max-content; color: var(--ink-2); }
+    .how-to summary:hover { color: var(--ink); }
+    .how-to p { max-width: 80ch; margin: 6px 0 0; }
 
     /* ═════════════════════════════════════════════════════════════
        5. The filter cards (home/filter-bar.js)
@@ -189,16 +219,18 @@
       border: 1px solid var(--rule); border-radius: 8px;
     }
     .samples-table { border-collapse: collapse; width: 100%; font-size: 13px; }
-    .samples-table th, .samples-table td { padding: 4px 12px 4px 0; text-align: left; white-space: nowrap; }
+    .samples-table th, .samples-table td { padding: 5px 12px 5px 0; text-align: left; white-space: nowrap; }
     .samples-table th:first-child, .samples-table td:first-child { padding-left: 12px; }
     .samples-table thead th {
       position: sticky; top: 0; z-index: 1;
-      background: var(--surface); color: var(--ink-2); font-weight: 600;
+      background: var(--surface-2); color: var(--ink); font-weight: 600;   /* a theme-aware tint */
       border-bottom: 1px solid var(--rule);
     }
     .samples-table thead tr:nth-child(2) th { top: 26px; }   /* second header row sits under the first */
     .samples-table tbody th { font-weight: 400; }             /* the sample ID names its row */
-    .samples-table tbody tr:nth-child(even) { background: var(--surface-2); }
+    .samples-table tbody tr { border-bottom: 1px solid var(--rule); }        /* fine row rules */
+    .samples-table tbody tr:last-child { border-bottom: none; }
+    .samples-table tbody tr:hover { background: var(--surface-2); }
     .samples-table th.module-group { text-align: center; border-left: 1px solid var(--rule); }
     .samples-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
     .samples-table .status { text-align: center; padding-right: 12px; padding-left: 12px; }
@@ -208,7 +240,8 @@
 
     @media (max-width: 760px) {
       main { padding: 18px 14px 40px; }
-      .tile-module { grid-column: 1 / -1; }
+      .overview-group { padding: 2px 16px; }
+      .overview-value { font-size: 32px; }
     }
   </style>
 </head>
@@ -231,22 +264,50 @@
   <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
   <div id="cohort-banner" hidden></div>
 
-  <!-- ── Headline numbers (home/tiles.js) ───────────────────── -->
-  <div id="tiles" class="tiles"></div>
+  <!-- ══ Three sections, each opened by the shared section heading
+         (elbow · title · rule; shared/app.css "section heading") ══ -->
 
-  <!-- ── Choose the cohort (home/filter-bar.js) ─────────────── -->
-  <h2 class="section">Filter samples</h2>
-  <p class="section-hint">Click a card's name to open it. Click values to keep, or drag
-    a number range. Two values in one card: either one. Values in different cards: both.
-    The faint bar is the whole study; the solid bar and its number are how many samples
-    you'd have.
-    Modules you open from here count only these samples. The filter is kept in the
-    address, so Back undoes a click and a link reopens this cohort.</p>
-  <div id="filters"></div>
+  <!-- ── 1. Cohort overview (home/overview.js) ──────────────── -->
+  <section class="page-section" aria-labelledby="overview-title">
+    <header class="section-head">
+      <h2 id="overview-title">Cohort overview</h2>
+    </header>
+    <div class="section-body">
+      <div id="overview"></div>
+    </div>
+  </section>
 
-  <!-- ── The samples themselves (home/sample-table.js) ──────── -->
-  <h2 id="table-title" class="section">Samples</h2>
-  <div id="table" class="table-wrap" tabindex="0" aria-labelledby="table-title"></div>
+  <!-- ── 2. Choose the cohort (home/filter-bar.js) ──────────── -->
+  <section class="page-section" aria-labelledby="filters-title">
+    <header class="section-head">
+      <h2 id="filters-title">Filter samples</h2>
+    </header>
+    <div class="section-body">
+      <p class="section-lede">Filters apply across all modules.</p>
+      <details class="how-to">
+        <summary>How filters work</summary>
+        <p>Click a card's name to open it. Click values to keep, or drag a number range.
+          Two values in one card: either one. Values in different cards: both.</p>
+        <p>The faint bar is the whole study; the solid bar and its number are how many
+          samples you'd have.</p>
+        <p>Modules you open from here count only these samples. The filter is kept in the
+          address, so Back undoes a click and a link reopens this cohort.</p>
+      </details>
+      <div id="filters"></div>
+    </div>
+  </section>
+
+  <!-- ── 3. The samples themselves (home/sample-table.js) ───── -->
+  <section class="page-section" aria-labelledby="table-title">
+    <header class="section-head">
+      <h2 id="table-title">Samples</h2>
+      <!-- the live count: home/main.js sets it from the table's own rows -->
+      <span id="table-count" class="section-head-aside" aria-live="polite"></span>
+    </header>
+    <div class="section-body">
+      <div id="table" class="table-wrap" tabindex="0" aria-labelledby="table-title table-count"></div>
+    </div>
+  </section>
 </main>
 
 <script type="module" src="home/main.js"></script>

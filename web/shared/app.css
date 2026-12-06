@@ -27,6 +27,9 @@
   --focus: #4b2948;
   --title-rule-start: #4b2948;
   --title-rule-end: #c0a26f;
+  --elbow: #4b2948;
+  --section-rule: #c0a26f;
+  --meter: color-mix(in srgb, #4b2948 65%, transparent);
   --gain: #ec4647;
   --loss: #257de0;
   color-scheme: light dark; /* native controls (scrollbars ...) follow too */
@@ -48,6 +51,9 @@
     --focus: #c0a26f;
     --title-rule-start: #8c7853;
     --title-rule-end: #c0a26f;
+    --elbow: #8c7853;
+    --section-rule: #A89F68;
+    --meter: #8c7853;
     --gain: #eb6263;
     --loss: #338ced;
   }
@@ -67,6 +73,9 @@
   --focus: #c0a26f;
   --title-rule-start: #8c7853;
   --title-rule-end: #c0a26f;
+  --elbow: #8c7853;
+  --section-rule: #A89F68;
+  --meter: #8c7853;
   --gain: #eb6263;
   --loss: #338ced;
 }
@@ -85,6 +94,9 @@
   --focus: #4b2948;
   --title-rule-start: #4b2948;
   --title-rule-end: #c0a26f;
+  --elbow: #4b2948;
+  --section-rule: #c0a26f;
+  --meter: color-mix(in srgb, #4b2948 65%, transparent);
   --gain: #ec4647;
   --loss: #257de0;
 }
@@ -703,4 +715,122 @@ body.app {
 
 [aria-pressed=true] > .pin-icon path {
   fill: currentColor;
+}
+
+/* ═════════════════════════════════════════════════════════════════
+   The section heading: elbow · title · fine rule · optional count
+      Once per MAJOR section of a page (not for every card or plot).
+
+        ┏━━━  Samples ────────────────────────────── 500 samples
+        ┃
+        ┃     (the section's content)
+
+      <section class="page-section" aria-labelledby="samples-title">
+        <header class="section-head">
+          <h2 id="samples-title">Samples</h2>
+          <span class="section-head-aside">500 samples</span>   ← optional
+        </header>
+        <div class="section-body"> … </div>
+      </section>
+
+      Only the h2 and the aside are real content. The elbow (::before)
+      and the rule (::after) are drawn by CSS, so screen readers skip
+      them and every page gets the same geometry from this one place.
+
+      HOW THE ORDER WORKS
+      A flex container lays its children out in `order`, lowest first,
+      and ::before / ::after count as children. So:
+        ::before  order 0   the elbow
+        h2        order 1   the title
+        ::after   order 2   the rule: flex-grow 1 takes the spare width
+        .aside    order 3   the count, pushed to the right end
+      With no aside, the rule simply runs to the right edge.
+   ═════════════════════════════════════════════════════════════════ */
+/* ── the elbow's size, in one place (narrow screens shrink it) ── */
+.section-head {
+  --elbow-w: 40px; /* horizontal arm, pointing at the title */
+  --elbow-h: 28px; /* vertical leg, running down the section */
+  --elbow-stroke: 6px;
+  --title-size: 21px;
+  --title-line: calc(var(--title-size) * 1.25); /* one line of the title */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 36px 0 14px;
+}
+
+.page-section:first-of-type .section-head {
+  margin-top: 8px;
+}
+
+/* ── the elbow: a box with only its top and left borders drawn,
+      and a rounded top-left corner. It starts at the middle of the
+      title line (so the arm points at the title) and its leg hangs
+      below the heading; the negative bottom margin stops it from
+      making the heading row any taller. ──────────────────────── */
+.section-head::before {
+  content: "";
+  order: 0;
+  flex: none;
+  align-self: flex-start;
+  width: var(--elbow-w);
+  height: var(--elbow-h);
+  /* the arm's centre lines up with the middle of the title's first line */
+  margin-top: calc(var(--title-line) / 2 - var(--elbow-stroke) / 2);
+  margin-bottom: calc(-1 * var(--elbow-h));
+  border-top: var(--elbow-stroke) solid var(--elbow);
+  border-left: var(--elbow-stroke) solid var(--elbow);
+  border-top-left-radius: calc(var(--elbow-stroke) * 2.5);
+}
+
+/* ── the title ─────────────────────────────────────────────── */
+.section-head h2 {
+  order: 1;
+  min-width: 0; /* min-width 0: long titles may wrap */
+  margin: 0;
+  font-family: "Playfair Display", Georgia, serif;
+  font-weight: 700;
+  font-size: var(--title-size);
+  line-height: var(--title-line);
+  color: var(--heading);
+}
+
+/* ── the fine rule: whatever width is left over ────────────── */
+.section-head::after {
+  content: "";
+  order: 2;
+  flex: 1 1 24px;
+  min-width: 12px;
+  height: 1px;
+  background: var(--section-rule);
+}
+
+/* ── the optional count at the right end ───────────────────── */
+.section-head-aside {
+  order: 3;
+  flex: none;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── the content sits just right of the elbow's leg ────────── */
+.section-body {
+  padding-left: 20px;
+}
+
+/* ── narrow screens: a smaller elbow and title; the rule gives up
+      its width first (down to 12px), so the title and the count
+      keep theirs ─────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .section-head {
+    --elbow-w: 26px;
+    --elbow-h: 20px;
+    --elbow-stroke: 4px;
+    --title-size: 18px;
+    gap: 8px;
+  }
+  .section-body {
+    padding-left: 10px;
+  }
 }

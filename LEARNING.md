@@ -97,6 +97,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `mut/oncoprint-transitions` | [docs/branches/19-oncoprint-transitions.md](docs/branches/19-oncoprint-transitions.md) | ready for review (built on the one above). Staged, cascading D3 transitions |
 | `style/palette` | [docs/branches/20-style-palette.md](docs/branches/20-style-palette.md) | ready for review (built on the one above). Website palette in Sass, light + dark |
 | `style/type-icons` | [docs/branches/21-type-icons.md](docs/branches/21-type-icons.md) | ready for review (built on the one above). Playfair + Inter, Font Awesome nav icons, page title rule |
+| `web/cohort-sections` | [docs/branches/22-cohort-sections.md](docs/branches/22-cohort-sections.md) | ready for review (built on the one above). Elbow section heading; Cohort page in three sections |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

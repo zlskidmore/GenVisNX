@@ -144,7 +144,7 @@ export function moduleCoverage(cohort, module, rows) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  6. Everything the home page's tiles need, in one object
+//  6. Everything the home page's overview strip needs, in one object
 // ─────────────────────────────────────────────────────────────────
 export function summarise(cohort, rows = allRows(cohort)) {
   return {

@@ -15,7 +15,7 @@
 //                               draw()
 //                    reads the cohort from the URL (fields, and any
 //                    module selections: shared/selections.js), then:
-//                      rowsMatching() ─► tiles, filter cards, table,
+//                      rowsMatching() ─► overview, filter cards, table,
 //                                        "Filtered view" banner,
 //                                        sidebar links
 //
@@ -30,7 +30,7 @@ import {
 import { resolveCohortText } from "../shared/selections.js";
 import { renderCohortBanner } from "../shared/cohort-banner.js";
 import { startNav } from "../shared/nav.js";
-import { renderTiles } from "./tiles.js";
+import { renderOverview } from "./overview.js";
 import { renderFilterBar } from "./filter-bar.js";
 import { renderSampleTable } from "./sample-table.js";
 
@@ -43,9 +43,9 @@ const el = {
   cohort: document.querySelector("#cohort-name"),
   badge: document.querySelector("#synthetic-badge"),
   banner: document.querySelector("#cohort-banner"),
-  tiles: document.querySelector("#tiles"),
+  overview: document.querySelector("#overview"),
   filters: document.querySelector("#filters"),
-  tableTitle: document.querySelector("#table-title"),
+  tableCount: document.querySelector("#table-count"),
   table: document.querySelector("#table"),
   error: document.querySelector("#error"),
 };
@@ -93,7 +93,7 @@ async function draw(cohort, whole, nav) {
   const rows = rowsMatching(cohort, filter);
   const summary = summarise(cohort, rows);
 
-  // ── b. links (sidebar, "Open →") carry the same cohort ───────
+  // ── b. links (sidebar, module names) carry the same cohort ───────
   //    tidyText is the cleaned-up form, even if the URL had junk
   nav.setCohort(tidyText);
   const resolve = (href) => {
@@ -110,12 +110,16 @@ async function draw(cohort, whole, nav) {
     onChange: (next, nextRuleTexts) => setFilter(cohort, next, nextRuleTexts),
   });
 
-  // ── d. tiles, filter buttons, table ──────────────────────────
-  renderTiles(el.tiles, summary, whole, cohort.attributes, resolve);
+  // ── d. overview strip, filter cards, table ───────────────────
+  renderOverview(el.overview, summary, whole, resolve);
   renderFilterBar(el.filters, cohort, filter, (next) => setFilter(cohort, next));
-  el.tableTitle.textContent = isFiltered(filter)
-    ? `Samples in this cohort (${rows.length.toLocaleString("en-US")} of ${whole.samples.toLocaleString("en-US")})`
-    : `All samples (${rows.length.toLocaleString("en-US")})`;
+
+  // The count lives at the right end of the "Samples" heading, and
+  // ONLY there: set from the same rows the table draws, every time,
+  // so it can never be stale or shown twice.
+  el.tableCount.textContent = isFiltered(filter)
+    ? `${rows.length.toLocaleString("en-US")} of ${whole.samples.toLocaleString("en-US")} samples`
+    : `${rows.length.toLocaleString("en-US")} samples`;
   renderSampleTable(el.table, cohort, rows);
 }
 

@@ -19,7 +19,7 @@
 //                                    └──► rule texts ──► evaluators ───►├─► filter
 //                                                        (by module)    │   (+ rule rows)
 //                                                                       ▼
-//                                                       rowsMatching, cards, tiles…
+//                                                       rowsMatching, cards, overview…
 //
 //  Every page uses resolveCohortText() below, so "what is the cohort?"
 //  has one answer everywhere.

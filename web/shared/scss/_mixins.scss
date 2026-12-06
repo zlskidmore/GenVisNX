@@ -33,6 +33,9 @@
 //   --focus       the keyboard focus ring
 //   --title-rule-start / --title-rule-end
 //                 the two ends of the gradient line under a page title
+//   --elbow       the corner ornament before a section heading
+//   --section-rule  the fine line after a section heading
+//   --meter       the filled part of a coverage bar (Cohort overview)
 //   --gain/--loss copy-number data (see _variables.scss)
 // ---------------------------------------------
 
@@ -61,6 +64,13 @@
   --title-rule-start: #{$obsidian-violet};
   --title-rule-end:   #{$oxidized-brass};
 
+  // Section headings: a violet elbow, a fine brass rule
+  --elbow:        #{$obsidian-violet};
+  --section-rule: #{$oxidized-brass};
+  // Coverage bars: violet at 65% strength, so a page of them isn't
+  // heavy. color-mix() is plain CSS, worked out by the browser.
+  --meter:        color-mix(in srgb, #{$obsidian-violet} 65%, transparent);
+
   --gain:       #{$gain-light};
   --loss:       #{$loss-light};
 }
@@ -88,6 +98,11 @@
   // Violet disappears on gunmetal, so dark mode runs bronze → brass.
   --title-rule-start: #{$antique-bronze};
   --title-rule-end:   #{$oxidized-brass};
+
+  // Section headings: a muted brass elbow (violet is lost on gunmetal)
+  --elbow:        #{$antique-bronze};
+  --section-rule: #{$Aged_Brass};
+  --meter:        #{$antique-bronze};
 
   --gain:       #{$gain-dark};
   --loss:       #{$loss-dark};
