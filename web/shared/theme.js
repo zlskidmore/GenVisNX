@@ -58,6 +58,7 @@ function savedChoice() {
   }
 }
 
+// Remember "light" or "dark" for next time, if the browser allows it
 function saveChoice(theme) {
   try {
     localStorage.setItem(STORAGE_KEY, theme);

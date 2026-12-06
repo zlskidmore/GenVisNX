@@ -33,6 +33,7 @@ import { startNav } from "../shared/nav.js";
 import { renderOverview } from "./overview.js";
 import { renderFilterBar } from "./filter-bar.js";
 import { renderSampleTable } from "./sample-table.js";
+import { formatCount } from "../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -118,8 +119,8 @@ async function draw(cohort, whole, nav) {
   // ONLY there: set from the same rows the table draws, every time,
   // so it can never be stale or shown twice.
   el.tableCount.textContent = isFiltered(filter)
-    ? `${rows.length.toLocaleString("en-US")} of ${whole.samples.toLocaleString("en-US")} samples`
-    : `${rows.length.toLocaleString("en-US")} samples`;
+    ? `${formatCount(rows.length)} of ${formatCount(whole.samples)} samples`
+    : `${formatCount(rows.length)} samples`;
   renderSampleTable(el.table, cohort, rows);
 }
 

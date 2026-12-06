@@ -36,7 +36,7 @@ import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { CLASS_BY_ID, OTHER_BY_ID, prettyConsequence } from "./consequence.js";
 import { exonParts } from "./gene-model.js";
 import { siteClass } from "./lollipop-data.js";
-import { reducedMotion } from "../../shared/dom.js";
+import { formatCount, reducedMotion } from "../../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -60,7 +60,6 @@ const LAYOUT = {
 
 const TIME = { move: 520, spread: 380, fade: 220 };
 
-const fmt = d3.format(",");
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -253,10 +252,10 @@ export function createLollipop(container, { onSelect = () => {} } = {}) {
     const rightEnd = model.strand === "-" ? "5′" : "3′";
     const coordY = height - 6;
     belowLayer.selectAll("text.coord").data([
-      { text: `${model.chrom}:${fmt(axis.start + 1)}`, x: L.left, anchor: "start" },
+      { text: `${model.chrom}:${formatCount(axis.start + 1)}`, x: L.left, anchor: "start" },
       { text: `exons of ${model.transcript ?? "the canonical transcript"} · ${model.strand} strand`,
         x: L.left + plotW / 2, anchor: "middle" },
-      { text: fmt(axis.end), x: L.left + plotW, anchor: "end" },
+      { text: formatCount(axis.end), x: L.left + plotW, anchor: "end" },
     ]).join("text").attr("class", "coord").attr("y", coordY)
       .attr("x", (d) => d.x).attr("text-anchor", (d) => d.anchor).text((d) => d.text);
     //    5′ and 3′ in the margins, at the ends of the gene's line
@@ -327,7 +326,7 @@ export function createLollipop(container, { onSelect = () => {} } = {}) {
     hitLayer.selectAll("*").remove();
     hitLayer.selectAll("circle").data(sites).join("circle")
       .attr("class", "hit").attr("tabindex", 0).attr("role", "button")
-      .attr("aria-label", (s) => `${s.label || kindOf(s)} at ${s.chrom}:${fmt(s.pos)}, ${s.nSamples} samples`)
+      .attr("aria-label", (s) => `${s.label || kindOf(s)} at ${s.chrom}:${formatCount(s.pos)}, ${s.nSamples} samples`)
       .attr("cx", xSite).attr("cy", yHead).attr("r", (s) => r(s.nSamples) + 5)
       .on("pointermove", (event, s) => showTooltip(event, tooltipHtml(s, lp.nSamples)))
       .on("pointerleave", hideTooltip)
@@ -356,6 +355,11 @@ function kindOf(site) {
   return site.classId ? CLASS_BY_ID[site.classId].label : OTHER_BY_ID[site.group]?.label ?? "Non-coding";
 }
 
+// The hover box for one lollipop:
+//      ■ Missense
+//      R175H C>T (3)              ← each allele: protein change, bases, carriers
+//      chr17:7,675,088 · missense variant
+//      3 samples (2%) · click for details
 function tooltipHtml(site, nSamples) {
   const pct = nSamples ? Math.round((100 * site.nSamples) / nSamples) : 0;
   const swatch = `<span class="swatch ${siteClass(site)}"></span>`;
@@ -363,6 +367,6 @@ function tooltipHtml(site, nSamples) {
     `${a.protein ? `<strong>${a.protein}</strong> ` : ""}${a.ref}>${a.alt}`
     + ` <span class="muted">(${a.carriers.length})</span>`).join("<br>");
   return `${swatch}${kindOf(site)}<br>${alleles}`
-    + `<br><span class="muted">${site.chrom}:${fmt(site.pos)} · ${prettyConsequence(site.alleles[0].consequence)}</span>`
+    + `<br><span class="muted">${site.chrom}:${formatCount(site.pos)} · ${prettyConsequence(site.alleles[0].consequence)}</span>`
     + `<br>${site.nSamples} sample${site.nSamples === 1 ? "" : "s"} (${pct}%) · click for details`;
 }

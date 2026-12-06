@@ -31,7 +31,7 @@ deliberate changes.
 | Helper | Copies before | Now |
 |---|---|---|
 | `make(tag, class, text)` | 7 files | `web/shared/dom.js` §1 |
-| `formatCount(n)` (plus `fmt` in site-panel) | 6 | `shared/dom.js` §2 |
+| `formatCount(n)` (plus `fmt` in site-panel, lollipop-plot and mutation main.js, and an inline one in home/main.js) | 9 | `shared/dom.js` §2 |
 | `reducedMotion()` | 5 (one written differently) | `shared/dom.js` §3 |
 | `focusedKey` / `restoreFocus` | 2 (only the fallback differed) | `shared/dom.js` §4, the fallback is now an argument |
 | `mb(bp)` | 5 CN files, 3 slightly different | `web/cn-portal/js/format.js` |

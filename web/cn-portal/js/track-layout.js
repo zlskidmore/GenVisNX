@@ -31,6 +31,12 @@
 export const MORPH_START_BP = 30e6;
 export const MORPH_END_BP = 8e6;
 
+// How far the track has turned from bands into genes, 0 to 1, for a
+// window spanBp wide:
+//     geneness(50e6) → 0       (wider than 30 Mb: all bands)
+//     geneness(15e6) → 0.52    (15 Mb sits about halfway, on a log scale)
+//     geneness(2e6)  → 1       (narrower than 8 Mb: all genes)
+// t is that position on the log scale; Math.max/min keep it in 0…1.
 export function geneness(spanBp) {
   const t = (Math.log(MORPH_START_BP) - Math.log(spanBp)) /
             (Math.log(MORPH_START_BP) - Math.log(MORPH_END_BP));

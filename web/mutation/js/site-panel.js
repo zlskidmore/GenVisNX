@@ -39,6 +39,10 @@ const FIRST_FIELDS = ["Consequence", "IMPACT", "HGVSp", "HGVSc", "Protein_positi
                       "Feature", "BIOTYPE", "CANONICAL", "Existing_variation"];
 const HIDDEN_FIELDS = new Set(["Allele", "SYMBOL", "ALLELE_NUM"]);
 
+// One transcript's VEP annotation → [label, value] rows for the panel's
+// table: FIRST_FIELDS first (in that order), then every other field VEP
+// wrote, minus the hidden ones and any left empty. "Protein_position"
+// is shown as "Protein position"; the consequence in plain words.
 function vepRows(csq) {
   const keys = [...FIRST_FIELDS.filter((k) => k in csq),
                 ...Object.keys(csq).filter((k) => !FIRST_FIELDS.includes(k))];

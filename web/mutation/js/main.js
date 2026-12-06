@@ -43,6 +43,7 @@ import { loadPins, pinnedFields } from "../../shared/pins.js";
 import { resolveCohortText } from "../../shared/selections.js";
 import { renderCohortBanner } from "../../shared/cohort-banner.js";
 import { renderFilterStrip } from "../../shared/filter-strip.js";
+import { formatCount } from "../../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -110,7 +111,10 @@ function genesFromHash() {
   const n = Number(hashParam("genes"));
   return GENE_CHOICES.includes(n) ? n : DEFAULT_GENES;
 }
+// The gene whose lollipop is open ("TP53"), or null for none
 const geneFromHash = () => hashParam("gene") || null;
+// The lollipop's x-axis: true = every base the same width; false (the
+// default, so absent from the address) = introns squeezed
 const trueScaleFromHash = () => hashParam("scale") === "true";
 
 // Write the page's settings into the address. Anything left out keeps
@@ -453,7 +457,6 @@ function describerFor(view) {
 function renderLollipopText(lp, model) {
   const n = lp.nSamples;
   const pct = (k) => (n ? Math.round((100 * k) / n) : 0);
-  const fmt = (k) => k.toLocaleString("en-US");
   const name = `<em>${model.name}</em>`;
   const nUp = lp.sites.filter((s) => s.side === "up").length;
 
@@ -462,12 +465,12 @@ function renderLollipopText(lp, model) {
   } else if (lp.top) {
     el.lolliHeadline.innerHTML = `${name}: ${lp.nProtein} protein-changing mutation${lp.nProtein === 1 ? "" : "s"} `
       + `at ${nUp} position${nUp === 1 ? "" : "s"}, in <strong>${lp.nCarriers} of ${n}</strong> samples (${pct(lp.nCarriers)}%). `
-      + `The most recurrent is <strong>${lp.top.label || `${lp.top.chrom}:${fmt(lp.top.pos)}`}</strong> `
+      + `The most recurrent is <strong>${lp.top.label || `${lp.top.chrom}:${formatCount(lp.top.pos)}`}</strong> `
       + `(${lp.top.nSamples} sample${lp.top.nSamples === 1 ? "" : "s"}).`;
   } else if (lp.topOther) {
     el.lolliHeadline.innerHTML = `${name} has no protein-changing mutations here, but `
       + `<strong>${lp.nOther}</strong> variant${lp.nOther === 1 ? "" : "s"} below the gene; the most recurrent, at `
-      + `<strong>${lp.topOther.chrom}:${fmt(lp.topOther.pos)}</strong>, is in ${lp.topOther.nSamples} of ${n} samples `
+      + `<strong>${lp.topOther.chrom}:${formatCount(lp.topOther.pos)}</strong>, is in ${lp.topOther.nSamples} of ${n} samples `
       + `(${pct(lp.topOther.nSamples)}%).`;
   } else {
     el.lolliHeadline.innerHTML = `None of the ${n} samples has a variant in ${name}.`;
