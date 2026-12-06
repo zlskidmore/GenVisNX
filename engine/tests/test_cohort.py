@@ -243,6 +243,14 @@ def test_modules_listed_in_app_order():
     }
 
 
+def test_sv_module_is_known_and_last():
+    # the structural-variant page reuses the mutation manifest format
+    cohort = build_cohort(SHEET, {"sv": MUT_MANIFEST, "cn": CN_MANIFEST})
+    data = cohort_to_json(cohort, attribute_columns(cohort), "Test")
+    assert [m["id"] for m in data["modules"]] == ["cn", "sv"]
+    assert data["modules"][1]["href"] == "sv/"
+
+
 def test_mut_columns_are_not_attributes():
     cohort = build_cohort(SHEET, {"mut": MUT_MANIFEST})
     assert "mut:vep" not in attribute_columns(cohort)
@@ -311,6 +319,7 @@ def test_demo_cohort_json_is_up_to_date(tmp_path):
         str(DEMO / "cohort.csv"),
         "--module", f"cn={DEMO / 'cn-manifest.tsv'}",
         "--module", f"mut={DEMO / 'mut-manifest.tsv'}",
+        "--module", f"sv={DEMO / 'sv-manifest.tsv'}",
         "--name", "Synthetic demo cohort",
         "--synthetic",
         "-o", str(rebuilt),

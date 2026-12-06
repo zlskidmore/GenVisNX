@@ -1,0 +1,256 @@
+// ═════════════════════════════════════════════════════════════════
+//  sv.test.mjs · The structural-variant page's pure parts
+//
+//  Run:   node --test web/sv/test/
+//
+//    1. sv-vcf.js              BND ALTs, mate pairs, filters, carriers
+//    2. sv-data.js             the cohort narrows events; fusion names
+//    3. circos-geometry.js     t = 0 is the circle, t = 1 is the line
+//    4. breakpoint-genes.js    inside a gene, or near one
+//    5. the demo               the planted events are really there
+//
+//  The drawing itself is checked in the browser.
+// ═════════════════════════════════════════════════════════════════
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+
+import { normalizeChrom } from "../js/genome.js";
+import { parseBndAlt, parseSvVcf, readCarriers } from "../js/sv-vcf.js";
+import { buildSvView, chromSummary, formatSize, fusionName } from "../js/sv-data.js";
+import { angleOf, buildRing, polar, unroller } from "../js/circos-geometry.js";
+import { genesAt } from "../js/breakpoint-genes.js";
+import { GRCH38 } from "../js/genome.js";
+
+
+// ─────────────────────────────────────────────────────────────────
+//  A tiny VCF with one of each tricky case
+// ─────────────────────────────────────────────────────────────────
+const HEADER = [
+  "##fileformat=VCFv4.1",
+  ["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", "S1", "S2", "S3"].join("\t"),
+];
+const row = (...cols) => cols.join("\t");
+const TINY = [
+  ...HEADER,
+  // a deletion in S1 and S3
+  row("chr21", 38450000, "del1", "N", "<DEL>", 500, "PASS", "SVTYPE=DEL;END=41510000;SVLEN=-3060000",
+    "GT:PR:SR", "0/1:20,8:30,9", "0/0:25,0:28,0", "0/1:18,5:22,3"),
+  // a translocation: TWO records naming each other; S2 only. Ensembl-style "9"
+  row("9", 130830000, "bnd1a", "N", "]chr22:23292533]N", 525, "PASS", "SVTYPE=BND;MATEID=bnd1b",
+    "GT:PR:SR", "0/0:30,0:30,0", "0/1:13,6:36,23", "0/0:30,0:30,0"),
+  row("chr22", 23292533, "bnd1b", "N", "N[9:130830000[", 525, "PASS", "SVTYPE=BND;MATEID=bnd1a",
+    "GT:PR:SR", "0/0:30,0:30,0", "0/1:13,6:36,23", "0/0:30,0:30,0"),
+  // filtered: never counted (and its mate is skipped, not counted twice)
+  row("chr1", 1000000, "bnd2a", "N", "N]chr5:2000000]", 10, "MinQUAL", "SVTYPE=BND;MATEID=bnd2b",
+    "GT:PR:SR", "0/1:10,3:.", "0/0:10,0:.", "0/0:10,0:."),
+  row("chr5", 2000000, "bnd2b", "N", "N]chr1:1000000]", 10, "MinQUAL", "SVTYPE=BND;MATEID=bnd2a",
+    "GT:PR:SR", "0/1:10,3:.", "0/0:10,0:.", "0/0:10,0:."),
+  // an insertion: read, not drawn
+  row("chr2", 500, "ins1", "N", "<INS>", 99, "PASS", "SVTYPE=INS;END=500", "GT", "0/1", "0/0", "0/0"),
+  // chrM: can't be placed on the circle
+  row("chrM", 100, "del2", "N", "<DEL>", 99, "PASS", "SVTYPE=DEL;END=300", "GT", "0/1", "0/0", "0/0"),
+  // an IMPRECISE inversion with no GT: carriers from the reads
+  row("chr3", 60000000, "inv1", "N", "<INV>", 300, ".", "SVTYPE=INV;END=90000000;IMPRECISE;CIPOS=-200,200",
+    "PR:SR", "12,0:.", "11,4:.", "9,0:."),
+].join("\n");
+
+
+// ═════════════════════════════════════════════════════════════════
+//  1. sv-vcf.js
+// ═════════════════════════════════════════════════════════════════
+test("parseBndAlt: the four bracket shapes", () => {
+  assert.deepEqual(parseBndAlt("N[chr9:100["), { chrom: "chr9", pos: 100, join: "3to5" });
+  assert.deepEqual(parseBndAlt("N]chr9:100]"), { chrom: "chr9", pos: 100, join: "3to3" });
+  assert.deepEqual(parseBndAlt("]chr9:100]N"), { chrom: "chr9", pos: 100, join: "5to3" });
+  assert.deepEqual(parseBndAlt("[chr9:100[N"), { chrom: "chr9", pos: 100, join: "5to5" });
+  assert.equal(parseBndAlt("<DEL>"), null);
+  assert.equal(parseBndAlt("N."), null);                 // a single breakend: no partner
+});
+
+test("normalizeChrom: one spelling; unknown contigs are null", () => {
+  assert.equal(normalizeChrom("9"), "chr9");
+  assert.equal(normalizeChrom("chrX"), "chrX");
+  assert.equal(normalizeChrom("x"), "chrX");
+  assert.equal(normalizeChrom("chrM"), null);
+  assert.equal(normalizeChrom("chr1_KI270706v1_random"), null);
+});
+
+test("parseSvVcf: a translocation's two records are ONE event", () => {
+  const { events } = parseSvVcf(TINY);
+  const bnd = events.filter((e) => e.type === "BND");
+  assert.equal(bnd.length, 1);
+  assert.deepEqual(bnd[0].a, { chrom: "chr9", pos: 130830000, ci: null });
+  assert.equal(bnd[0].b.chrom, "chr22");
+  assert.equal(bnd[0].join, "5to3");
+});
+
+test("parseSvVcf: what's skipped is counted, once", () => {
+  const { events, skipped } = parseSvVcf(TINY);
+  assert.deepEqual(events.map((e) => e.id), ["del1", "bnd1a", "inv1"]);
+  assert.deepEqual(skipped, { filtered: 1, insertions: 1, offGenome: 1, unknownType: 0 });
+});
+
+test("parseSvVcf: DEL / INV breakpoints come from POS and END", () => {
+  const { events } = parseSvVcf(TINY);
+  const del = events.find((e) => e.id === "del1");
+  assert.deepEqual([del.a.pos, del.b.pos], [38450000, 41510000]);
+  assert.equal(del.join, "3to5");
+  const inv = events.find((e) => e.id === "inv1");
+  assert.equal(inv.imprecise, true);
+  assert.deepEqual(inv.a.ci, [-200, 200]);
+});
+
+test("carriers: GT decides; with no GT, any variant read does", () => {
+  const { events } = parseSvVcf(TINY);
+  const del = events.find((e) => e.id === "del1");
+  assert.deepEqual(del.carriers.map((c) => c.sample), ["S1", "S3"]);
+  assert.deepEqual(del.carriers[0].pr, [20, 8]);
+  assert.deepEqual(del.carriers[0].sr, [30, 9]);
+  const inv = events.find((e) => e.id === "inv1");
+  assert.deepEqual(inv.carriers.map((c) => c.sample), ["S2"]);
+  assert.equal(inv.carriers[0].sr, null);                // "." → missing
+});
+
+test("readCarriers: ./. is not a carrier", () => {
+  assert.deepEqual(readCarriers("GT:PR", ["./.:.", "1/1:0,9"], ["A", "B"]).map((c) => c.sample), ["B"]);
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  2. sv-data.js
+// ═════════════════════════════════════════════════════════════════
+test("buildSvView: carriers outside the cohort go; empty events go", () => {
+  const { events } = parseSvVcf(TINY);
+  const view = buildSvView(events, ["S1", "S3"]);
+  assert.deepEqual(view.events.map((e) => e.id), ["del1"]);          // the BND and INV were S2's
+  assert.equal(view.events[0].nSamples, 2);
+  assert.equal(view.nSamples, 2);
+  assert.equal(view.nCarriers, 2);
+  assert.equal(view.topPair, null);
+});
+
+test("buildSvView: the top chromosome pair counts SAMPLES, in genome order", () => {
+  const { events } = parseSvVcf(TINY);
+  const view = buildSvView(events, ["S1", "S2", "S3"]);
+  assert.deepEqual(view.topPair, { a: "chr9", b: "chr22", nSamples: 1 });
+  assert.deepEqual(view.byType, { BND: 1, DEL: 1, DUP: 0, INV: 1 });
+});
+
+test("chromSummary: within vs to other chromosomes", () => {
+  const { events } = parseSvVcf(TINY);
+  const view = buildSvView(events, ["S1", "S2", "S3"]);
+  const s = chromSummary(view.events, "chr9");
+  assert.equal(s.intra.length, 0);
+  assert.equal(s.inter.length, 1);
+  assert.equal(chromSummary(view.events, "chr21").intra.length, 1);
+});
+
+test("fusionName: the 5′ partner comes first", () => {
+  // TMPRSS2-ERG: a deletion, both genes on − ; ERG at A, TMPRSS2 at B
+  assert.equal(fusionName("3to5", { name: "ERG", strand: "-" }, { name: "TMPRSS2", strand: "-" }).name, "TMPRSS2–ERG");
+  // BCR-ABL1 seen from the ABL1 record: ]chr22:…]N (5to3)
+  assert.equal(fusionName("5to3", { name: "ABL1", strand: "+" }, { name: "BCR", strand: "+" }).name, "BCR–ABL1");
+  // EML4-ALK: an inversion (3to3) with ALK (−) at A and EML4 (+) at B
+  assert.equal(fusionName("3to3", { name: "ALK", strand: "-" }, { name: "EML4", strand: "+" }).name, "EML4–ALK");
+  // a deletion between genes facing opposite ways: no fusion transcript
+  const odd = fusionName("3to5", { name: "X", strand: "+" }, { name: "Y", strand: "-" });
+  assert.equal(odd.inFrame, false);
+  assert.equal(fusionName("3to5", null, { name: "Y", strand: "-" }), null);
+});
+
+test("formatSize", () => {
+  assert.equal(formatSize(3060000), "3.06 Mb");
+  assert.equal(formatSize(-48200), "48.2 kb");
+  assert.equal(formatSize(612), "612 bp");
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  3. circos-geometry.js
+// ═════════════════════════════════════════════════════════════════
+const ring = buildRing(GRCH38);
+const GEOM = { r: 200, lineY: -150, lineWidth: 600, maxDepth: 300 };
+const close = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+
+test("buildRing: the ring goes once round, in order", () => {
+  const segs = [...ring.values()];
+  assert.equal(segs[0].name, "chr1");
+  assert.ok(segs.every((s, i) => i === 0 || s.start > segs[i - 1].end));
+  assert.ok(Math.abs(segs.at(-1).end + 0.006 - 2 * Math.PI) < 1e-9);   // half a gap left at the end
+});
+
+test("unroller at t = 0 is exactly the circle (offset is outward)", () => {
+  for (const name of ["chr1", "chr9", "chr13", "chrX"]) {
+    const seg = ring.get(name);
+    const place = unroller(seg, 0, GEOM);
+    for (const pos of [0, seg.length * 0.3, seg.length]) {
+      assert.ok(close(place(pos), polar(angleOf(seg, pos), 200)), `${name}:${pos}`);
+      assert.ok(close(place(pos, 10), polar(angleOf(seg, pos), 210)));
+    }
+  }
+});
+
+test("unroller at t = 1 is exactly the line (offset is up)", () => {
+  for (const name of ["chr1", "chr13"]) {                 // one on the right, one at the bottom
+    const seg = ring.get(name);
+    const place = unroller(seg, 1, GEOM);
+    assert.ok(close(place(0), [-300, -150]));
+    assert.ok(close(place(seg.length / 2), [0, -150]));
+    assert.ok(close(place(seg.length), [300, -150]));
+    assert.ok(close(place(seg.length / 4, 10), [-150, -160]));
+  }
+});
+
+test("unroller halfway: still in order along the chromosome", () => {
+  const seg = ring.get("chr7");
+  const place = unroller(seg, 0.5, GEOM);
+  const xs = [0, 0.25, 0.5, 0.75, 1].map((f) => place(f * seg.length));
+  // consecutive points are about the same distance apart: no folding back
+  const steps = xs.slice(1).map((p, i) => Math.hypot(p[0] - xs[i][0], p[1] - xs[i][1]));
+  assert.ok(Math.max(...steps) / Math.min(...steps) < 1.01);
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  4. breakpoint-genes.js
+// ═════════════════════════════════════════════════════════════════
+//    zero-based, half-open, like the gene files:
+//      A  [100, 200)  +   protein_coding
+//      B  [150, 400)  −   lncRNA
+//      C  [1000, 2000) −  protein_coding
+const GENES = {
+  name: ["A", "B", "C"], strand: ["+", "-", "-"], type: ["protein_coding", "lncRNA", "protein_coding"],
+  start: [100, 150, 1000], end: [200, 400, 2000],
+};
+
+test("genesAt: one-based in, protein-coding first", () => {
+  assert.deepEqual(genesAt(GENES, 101).inside.map((g) => g.name), ["A"]);     // base 100: the first of A
+  assert.deepEqual(genesAt(GENES, 100).inside.map((g) => g.name), []);        // base 99: just before
+  assert.deepEqual(genesAt(GENES, 180).inside.map((g) => g.name), ["A", "B"]);
+  assert.deepEqual(genesAt(GENES, 201).inside.map((g) => g.name), ["B"]);     // base 200: A has ended
+});
+
+test("genesAt: the nearest gene, and which side of it", () => {
+  // base 2500 is past C's end; C is on −, so its 5′ end is on the right: upstream
+  const hit = genesAt(GENES, 2501);
+  assert.deepEqual(hit.inside, []);
+  assert.equal(hit.nearest.name, "C");
+  assert.equal(hit.nearest.side, "upstream");
+  assert.equal(hit.nearest.distance, 501);
+});
+
+
+// ═════════════════════════════════════════════════════════════════
+//  5. The demo VCF (only if it's been made: it isn't committed)
+// ═════════════════════════════════════════════════════════════════
+const DEMO = new URL("../../data/demo/sv.vcf", import.meta.url);
+
+test("demo: BCR-ABL1 is the top pair, and chr3 is shattered", { skip: !existsSync(DEMO) && "run web/sv/demo/make_demo.py" }, () => {
+  const { samples, events } = parseSvVcf(readFileSync(DEMO, "utf8"));
+  const view = buildSvView(events, samples);
+  assert.deepEqual([view.topPair.a, view.topPair.b], ["chr9", "chr22"]);
+  const chr3 = chromSummary(view.events, "chr3");
+  assert.ok(chr3.intra.length >= 30);
+});

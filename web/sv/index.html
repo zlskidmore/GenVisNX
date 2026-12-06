@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Structural variants: the genome as a circle
+
+ Serve the web/ folder and open /sv/:
+     python3 -m http.server 8000 --directory web
+     → http://localhost:8000/sv/
+
+ The demo VCF isn't committed; make it first:
+     python3 web/sv/demo/make_demo.py
+
+ Another VCF on the server:  /sv/?vcf=data/<name>/<file>.vcf
+ Or pick one from your disk with "Open a VCF…" (it never leaves the browser).
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Structural variants · GenVisNX</title>
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. SV-type colours
+          Reusing the app's data colours (shared/scss/_variables.scss),
+          so the light / dark switch reaches them:
+            deletion     = copy-number LOSS  (blue)
+            duplication  = copy-number GAIN  (red)
+            inversion    = the amber mutation slot
+            translocation= the aqua mutation slot
+          One rule per type, used by the curves AND the legend.
+       ═════════════════════════════════════════════════════════════ */
+    .sv-DEL { --sv: var(--loss); }
+    .sv-DUP { --sv: var(--gain); }
+    .sv-INV { --sv: var(--mut-4); }
+    .sv-BND { --sv: var(--mut-3); }
+
+    /* ── a line swatch for the legend: a short thick stroke ────── */
+    .swatch.line {
+      width: 16px; height: 3px; border-radius: 2px; vertical-align: 3px;
+      background: var(--sv, var(--ink-2));
+    }
+    .swatch.line.dotted {
+      background: none; border-top: 3px dotted var(--ink-2); height: 0;
+    }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       2. Page layout: plot on the left, panel on the right
+          (controls, legend, headline and note: ../shared/app.css)
+       ═════════════════════════════════════════════════════════════ */
+    main { max-width: 1400px; }
+    .circos-body { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+    @media (max-width: 1000px) { .circos-body { grid-template-columns: 1fr; } }
+    #circos { position: relative; width: 100%; user-select: none; display: flex; justify-content: center; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       3. The plot (SVG drawn by js/circos-plot.js)
+       ═════════════════════════════════════════════════════════════ */
+    svg.circos { display: block; font-size: 12px; overflow: visible; }
+
+    /* ── the ideogram: bands are ink at the stain's strength ───── */
+    svg.circos .band { fill: var(--ink); stroke: none; pointer-events: none; }
+    svg.circos .outline { fill: none; stroke: var(--ink-3); stroke-width: 0.8; pointer-events: none; }
+    svg.circos .chrom-label {
+      fill: var(--ink-2); font-size: 11px; text-anchor: middle; pointer-events: none;
+    }
+    /* a chromosome is a button: the invisible hit area takes the click */
+    svg.circos .chrom-hit { fill: transparent; cursor: pointer; }
+    svg.circos .chrom:hover .outline { stroke: var(--ink); stroke-width: 1.5; }
+    svg.circos .chrom:hover .chrom-label { fill: var(--ink); font-weight: 600; }
+    svg.circos .chrom-hit:focus { outline: none; }                 /* no box after a mouse click … */
+    svg.circos .chrom-hit:focus-visible { stroke: var(--focus); stroke-width: 2; }   /* … a ring for the keyboard */
+    svg.circos .chrom.inactive { pointer-events: none; }
+
+    /* ── the curves ───────────────────────────────────────────── */
+    svg.circos .link { fill: none; stroke: var(--sv); stroke-linecap: round; pointer-events: none; }
+    /* .link.dotted: the dot spacing is set per line, by its width (circos-plot.js §5) */
+    svg.circos .hit { fill: none; stroke: transparent; stroke-width: 9; pointer-events: stroke; cursor: pointer; }
+    svg.circos .hit.inactive { pointer-events: none; }
+
+    /* one curve picked out (hovered or clicked); the plot dims the
+       rest itself (circos-plot.js, linkOpacity) */
+    svg.circos .link.focused { filter: drop-shadow(0 0 1.5px var(--surface)); }
+
+    /* ── the unrolled chromosome: its axis and stem labels ────── */
+    svg.circos .tick line { stroke: var(--ink-3); }
+    svg.circos .tick text, svg.circos .stub-labels text { fill: var(--ink-3); font-size: 10px; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       4. The side panel (js/sv-panel.js)
+       ═════════════════════════════════════════════════════════════ */
+    .sv-panel {
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+      padding: 12px 14px; font-size: 13px; max-height: 720px; overflow-y: auto;
+    }
+    .sv-panel .panel-hint { color: var(--ink-2); margin: 0; }
+    .panel-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .panel-head h3 { margin: 0; font-size: 18px; color: var(--ink); }
+    .panel-close {
+      font-size: 18px; line-height: 1; color: var(--ink-2); background: none; border: 0;
+      cursor: pointer; padding: 0 2px;
+    }
+    .panel-close:hover { color: var(--ink); }
+    .panel-sub { margin: 4px 0; color: var(--ink-2); }
+    .panel-count { margin: 6px 0 10px; }
+    .panel-fields {
+      display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0;
+      border-top: 1px solid var(--rule); padding-top: 8px;
+    }
+    .panel-fields dt { color: var(--ink-2); }
+    .panel-fields dt.indent { padding-left: 12px; }
+    .panel-fields dd { margin: 0; overflow-wrap: anywhere; }
+    .panel-samples-head { border-top: 1px solid var(--rule); padding-top: 8px; margin: 10px 0 6px; font-size: 13px; color: var(--ink); }
+    .panel-samples-head .muted { margin-left: 8px; font-weight: 400; }
+
+    /* the carriers: one row per sample, numbers right-aligned */
+    table.support { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    table.support th, table.support td { padding: 2px 6px 2px 0; text-align: left; font-weight: 400; }
+    table.support thead th { color: var(--ink-2); font-size: 12px; border-bottom: 1px solid var(--rule); }
+    table.support thead th[title] { text-decoration: underline dotted; cursor: help; }
+    table.support .num { text-align: right; white-space: nowrap; }
+    table.support .sample-notes { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .panel-key { font-size: 12px; margin: 8px 0 0; }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page (js/main.js starts it) ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
+  <header class="page-head">
+    <h1>Structural variants</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">SV VCF (Manta-style)</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
+
+  <!-- ── Pinned filters (shared/filter-strip.js): change the cohort here ─ -->
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ One section: the circle and the side panel ═════════════ -->
+  <section class="page-section" aria-labelledby="circos-title">
+  <header class="section-head">
+    <h2 id="circos-title">Across the genome</h2>
+  </header>
+
+  <!-- ── Controls ───────────────────────────────────────────── -->
+  <div class="controls">
+    <label class="file-button">
+      Open a VCF…
+      <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
+    </label>
+    <select id="chrom" aria-label="Unroll a chromosome"></select>
+    <div id="legend" class="legend" aria-label="Kinds of structural variant"></div>
+  </div>
+
+  <!-- ── The plot, its panel, and the sentence they support ───── -->
+  <p id="headline" class="headline">Loading…</p>
+  <div id="circos-body" class="circos-body">
+    <div id="circos" role="img"
+         aria-label="Circos plot: the chromosomes around a circle, each structural variant a curve between its two breakpoints, coloured by type; click a chromosome to unroll it"></div>
+    <aside id="sv-panel" class="sv-panel" aria-live="polite" aria-label="The hovered or selected structural variant"></aside>
+  </div>
+  <p id="note" class="note"></p>
+  </section>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

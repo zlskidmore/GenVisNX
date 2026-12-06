@@ -93,6 +93,7 @@ from genvisnx.cn_records import read_tsv_as_text
 MODULES = {
     "cn":  {"label": "Copy number", "href": "cn-portal/"},
     "mut": {"label": "Mutations",   "href": "mutation/"},
+    "sv":  {"label": "Structural variants", "href": "sv/"},
 }
 
 # Nicer display names for callers we know. Unknown ones show their id.
@@ -100,6 +101,7 @@ CALLER_LABELS = {
     "cnvkit": "CNVkit",
     "dragen": "DRAGEN",
     "generic": "Generic table",
+    "manta": "Manta",
     "vep": "VEP VCF",
 }
 
@@ -341,6 +343,7 @@ def build_cohort(sheet_path: str | Path, modules: dict[str, str | Path]) -> pl.D
         # ── same manifest format for every module (see §2) ───────
         #    cn:  which samples each CN caller profiled
         #    mut: which samples are in the VEP-annotated VCF
+        #    sv:  which samples are in the structural-variant VCF
         manifest = read_manifest(manifest_path)
         cohort = join_module(cohort, manifest, module_id, source=Path(manifest_path).name)
 

@@ -7,7 +7,9 @@ Start from a sample sheet (a CSV) and the outputs of your callers. GenVisNX give
 
 - a **Cohort** page to filter the study by any column of the sheet;
 - a **Copy number** page showing where gains and losses recur across the genome;
-- a **Mutations** page with an oncoprint and per-gene lollipop plots from a VEP-annotated VCF.
+- a **Mutations** page with an oncoprint and per-gene lollipop plots from a VEP-annotated VCF;
+- a **Structural variants** page: the genome as a circle, each SV a curve between its two
+  breakpoints, with read support per sample. Click a chromosome to unroll it.
 
 The filter you build on the Cohort page follows you to every analysis page. It is
 stored in the URL, so a link reproduces exactly what you were looking at.
@@ -48,6 +50,8 @@ Then open <http://localhost:8000>.
 
 **Needs one more step (see [§3](#3-first-time-setup)):**
 - **Mutations page:** needs the demo VCF and the gene files.
+- **Structural variants page:** needs its demo VCF (one command). The gene files add gene
+  names and the cytoband ideogram, but the page works without them.
 - **Copy number:** the gene track and the per-sample log2 panel need those same files.
 
 ---
@@ -110,6 +114,7 @@ every chromosome, about 750 MB). The second makes the demo VEP VCF.
 ```bash
 python3 web/cn-portal/demo/make_demo.py
 python3 web/mutation/demo/make_demo.py
+python3 web/sv/demo/make_demo.py
 ```
 
 Then rebuild `cohort.json` from the sample sheet. Run this from `engine/`:
@@ -118,6 +123,7 @@ Then rebuild `cohort.json` from the sample sheet. Run this from `engine/`:
 uv run genvisnx-cohort ../web/data/demo/cohort.csv \
     --module cn=../web/data/demo/cn-manifest.tsv \
     --module mut=../web/data/demo/mut-manifest.tsv \
+    --module sv=../web/data/demo/sv-manifest.tsv \
     --name "Synthetic demo cohort" --synthetic \
     -o ../web/data/demo/cohort.json
 ```
@@ -197,6 +203,7 @@ S001	dragen	profiled	XX
 | Cohort | `web/data/demo/cohort.json` | The path is fixed to the demo for now. Write your `cohort.json` there (`-o`) to use your own |
 | Copy number | `manifest.json` + `recurrence/<caller>.json` (+ `calls/` and `samples/`) | `…/cn-portal/?data=path/to/manifest.json` (relative to `web/cn-portal/`). The file formats are described at the top of [web/cn-portal/js/data.js](web/cn-portal/js/data.js) |
 | Mutations | A **VEP-annotated VCF** (`INFO/CSQ`; `.vcf` or `.vcf.gz`), parsed in the browser | `…/mutation/?vcf=path/to/file.vcf` (relative to `web/`), or the **Open a VCF…** button. A file you pick never leaves your computer |
+| Structural variants | A **multi-sample SV VCF** as Manta writes it: `<DEL>` / `<DUP>` / `<INV>` with `INFO/END`, translocations as BND mate pairs, read support in `FORMAT/PR` and `FORMAT/SR`. Parsed in the browser | `…/sv/?vcf=path/to/file.vcf`, or **Open a VCF…**. The format is described at the top of [web/sv/js/sv-vcf.js](web/sv/js/sv-vcf.js) |
 
 > **Not built yet:** the engine can already read a cohort's CN calls from one table
 > ([cn_generic.py](engine/genvisnx/cn_generic.py)), but it can't yet write the
@@ -225,6 +232,7 @@ GenVisNX/
 │   ├── index.html       ←   Cohort page          (home/)
 │   ├── cn-portal/       ←   Copy number page     (js/, demo/, tools/, test/)
 │   ├── mutation/        ←   Mutations page       (js/, demo/, test/)
+│   ├── sv/              ←   Structural variants  (js/, demo/, test/)
 │   ├── shared/          ←   sidebar, cohort filter, theme, helpers, scss/ → app.css
 │   └── data/demo/       ←   the synthetic sample sheet, manifests and cohort.json
 ├── api/                 ← FastAPI layer (planned, empty)

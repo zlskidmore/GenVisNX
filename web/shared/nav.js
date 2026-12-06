@@ -50,6 +50,7 @@ const ICONS = {
   home: "fa-users",               // the cohort: a group of people
   cn: "fa-chart-column",          // copy number: the recurrence bars
   mut: "fa-dna",                  // mutations
+  sv: "fa-circle-nodes",          // structural variants: breakpoints joined by lines
 };
 const DEFAULT_ICON = "fa-cube";
 
