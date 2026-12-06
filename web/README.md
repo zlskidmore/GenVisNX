@@ -1,7 +1,18 @@
-# web/ — Stages 2–4 (not yet)
+# web/ · the app
 
-The portal front end will live here: SvelteKit + Observable Plot + D3.
+Plain HTML + ES modules + D3 v7 (from jsDelivr), with no build step. Serve this folder
+with any static server:
 
-- Stage 2: a standalone D3 lolliplot in a plain `.html` file (no framework)
-- Stage 3: a canvas waterfall plot
-- Stage 4: wrap both in Svelte components with a shared gene filter
+```bash
+python3 -m http.server 8000 --directory web
+```
+
+| Folder | Page |
+|---|---|
+| `index.html` + `home/` | Cohort: overview, filters, sample table |
+| `cn-portal/` | Copy number: recurrence plot, chromosome track, samples, log2 evidence |
+| `mutation/` | Mutations: oncoprint and lollipop plots from a VEP VCF |
+| `shared/` | Sidebar, cohort filter, theme switch, helpers, and `scss/` → `app.css` |
+| `data/demo/` | The synthetic sample sheet, manifests and `cohort.json` |
+
+See the [main README](../README.md) for setup, data formats and tests.
