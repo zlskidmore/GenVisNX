@@ -76,6 +76,7 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { CLASSES, CLASS_BY_ID } from "./consequence.js";
 import { cellKey } from "./oncoprint-data.js";
+import { reducedMotion } from "../../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -99,7 +100,6 @@ const TIME = {
   spread: 520,        // …and the cascade: first column to last column starts
 };
 
-const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 
 // ─────────────────────────────────────────────────────────────────

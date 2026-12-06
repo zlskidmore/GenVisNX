@@ -53,6 +53,8 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { chromAt, peakInRange } from "./data.js";
 import { reduceToPixels } from "./profile.js";
+import { mb, pct } from "./format.js";
+import { reducedMotion } from "../../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -68,13 +70,8 @@ const DURATION_MIN = 450;
 const DURATION_MAX = 1300;
 const DURATION_CALLER = 600;
 
-// People can ask their OS for less motion; respect that
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-// Number formatting
-const toPct = d3.format(".0%");
-const pct = (f) => Number.isFinite(f) ? toPct(f) : "–";   // 0.183 → "18%"; 0/0 → "–"
-const mb = (bp) => d3.format(",.2f")(bp / 1e6);  // 140123456 → "140.12"
+// Small text helpers (mb and pct come from format.js)
 const shortName = (chrom) => chrom.replace(/^chr/, "");
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const cap = (word) => word[0].toUpperCase() + word.slice(1);     // "gain" → "Gain"
@@ -159,7 +156,7 @@ export function createRecurrencePlot(container, readout, callbacks) {
       shown.domain[0] !== next.domain[0] || shown.domain[1] !== next.domain[1] ||
       shown.rec !== next.rec || shown.yMax !== next.yMax
     );
-    let canAnimate = animate && shown !== null && !reduceMotion.matches;
+    let canAnimate = animate && shown !== null && !reducedMotion();
     if (!changed && !animating) canAnimate = false;   // nothing moves: just redraw
     // (if we're mid-flight, a new target re-aims the animation smoothly)
     if (!canAnimate) {

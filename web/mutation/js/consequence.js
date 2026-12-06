@@ -81,6 +81,7 @@ const TERM_TO_CLASS = {
 // ─────────────────────────────────────────────────────────────────
 export const SEVERITY = ["nonsense", "frameshift", "splice", "startstop", "inframe", "missense"];
 
+// 0 for the most severe class; unknown classes sort last
 export function severityRank(classId) {
   const rank = SEVERITY.indexOf(classId);
   return rank === -1 ? Infinity : rank;

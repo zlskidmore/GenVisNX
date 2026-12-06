@@ -21,6 +21,11 @@ body.app {
 }
 
 
+/* ── the page column: centred, with room around it. Each page
+      sets only its own max-width (wide plots get more room). ── */
+body.app > main { margin: 0 auto; padding: 24px 20px 48px; }
+
+
 /* ═════════════════════════════════════════════════════════════════
    The sidebar (filled in by shared/nav.js)
       It sticks to the top, so it stays in view while the page scrolls.
@@ -87,6 +92,7 @@ body.app {
     padding: 10px 12px;
     border-right: none; border-bottom: 1px solid var(--rule);
   }
+  body.app > main { padding: 18px 14px 40px; }
   .app-nav-brand { margin: 0 8px 0 0; font-size: 22px; }
   .app-nav-heading { display: none; }
   .app-nav-list { display: flex; flex-wrap: wrap; gap: 4px; }

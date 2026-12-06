@@ -14,7 +14,8 @@
 //  Two native <input type="range"> sit on top of each other, one per
 //  handle, so each is keyboard-operable on its own (arrow keys move
 //  one step). Their tracks are see-through; only the handles catch
-//  the mouse (styles: shared/app.css §7).
+//  the mouse (styles: shared/scss/_components.scss,
+//  "numeric filter").
 //
 //  While you DRAG, only this control changes (the shading and the
 //  count). When you LET GO ("change"), onChange(newFilter) is called:
@@ -28,34 +29,26 @@ import {
   countMissingValues, formatNumber, histogram, isRange, numericExtent, numericStep,
   numericValues, rowsMatching, rowsMatchingExcept, setRange,
 } from "./cohort.js";
+import { make, formatCount } from "./dom.js";
 
-
-// ─────────────────────────────────────────────────────────────────
-//  1. Small helpers
-// ─────────────────────────────────────────────────────────────────
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 const SVG = "http://www.w3.org/2000/svg";
+// make() for SVG: SVG elements need their own namespace
 function makeSvg(tag, attrs) {
   const node = document.createElementNS(SVG, tag);
   for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
   return node;
 }
 
-const formatCount = (n) => n.toLocaleString("en-US");
-
 
 // ─────────────────────────────────────────────────────────────────
-//  2. The control
+//  1. The control
 // ─────────────────────────────────────────────────────────────────
 const HIST_W = 240;     // the histogram's drawing units (it scales to the card)
 const HIST_H = 48;
 
+// The body of a numeric filter: histogram, slider, the range as text,
+// and how many samples it keeps. Used by the cards AND the strip.
 export function rangeFilterBody(cohort, filter, field, onChange) {
   const body = make("div", "facet-body");
   const key = field.key;

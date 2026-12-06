@@ -35,7 +35,8 @@
 //      <div id="filter-strip"></div>
 //      renderFilterStrip(container, { cohort, filter, within, onChange, homeHref });
 //
-//  Styles: shared/app.css §7–8.
+//  Styles: shared/scss/_components.scss, "numeric filter" and
+//  "filter strip".
 // ═════════════════════════════════════════════════════════════════
 
 import {
@@ -44,23 +45,12 @@ import {
 } from "./cohort.js";
 import { loadPins, pinIcon, pinnedFields, togglePin } from "./pins.js";
 import { rangeFilterBody } from "./range-filter.js";
+import { make, formatCount, focusedKey, restoreFocus } from "./dom.js";
 
-
-// ─────────────────────────────────────────────────────────────────
-//  1. Small helpers
-// ─────────────────────────────────────────────────────────────────
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const formatCount = (n) => n.toLocaleString("en-US");
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. The chip counts (pure: tested in Node)
+//  1. The chip counts (pure: tested in Node)
 // ─────────────────────────────────────────────────────────────────
 //
 //  For one field: value → how many of the `within` rows you'd have if
@@ -84,7 +74,7 @@ export function stripCounts(cohort, filter, key, within = null) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  3. Remembering what's open, and where the keyboard was
+//  2. Remembering what's open, and where the keyboard was
 // ─────────────────────────────────────────────────────────────────
 //
 //  Every filter change redraws the strip (new elements). Two things
@@ -96,20 +86,10 @@ export function stripCounts(cohort, filter, key, within = null) {
 // ─────────────────────────────────────────────────────────────────
 const openRanges = new Set();                      // field keys with the pop-out open
 
-function focusedKey(container) {
-  const active = document.activeElement;
-  return active && container.contains(active) ? active.dataset.focusKey ?? null : null;
-}
-
-function restoreFocus(container, key) {
-  if (!key) return;
-  const byKey = (k) => [...container.querySelectorAll("[data-focus-key]")].find((n) => n.dataset.focusKey === k);
-  (byKey(key) ?? byKey(`${key.split("|")[0]}|pin`))?.focus();
-}
 
 
 // ─────────────────────────────────────────────────────────────────
-//  4. One row: the pin, the name, then chips or a range
+//  3. One row: the pin, the name, then chips or a range
 // ─────────────────────────────────────────────────────────────────
 function pinButton(field, redraw) {
   const button = make("button", "strip-pin");
@@ -126,6 +106,7 @@ function pinButton(field, redraw) {
   return button;
 }
 
+// A category field: one chip per value, with its count
 function categoryChips(cohort, filter, field, within, onChange) {
   const picked = filter[field.key] ?? [];
   const counts = stripCounts(cohort, filter, field.key, within);
@@ -149,6 +130,7 @@ function categoryChips(cohort, filter, field, within, onChange) {
   return chips;
 }
 
+// A numeric field: one chip that opens a histogram + slider below it
 function rangeControl(cohort, filter, field, onChange, redraw) {
   const extent = numericExtent(cohort, field.key);
   const step = numericStep(cohort, field.key);
@@ -181,6 +163,7 @@ function rangeControl(cohort, filter, field, onChange, redraw) {
   return wrap;
 }
 
+// One pinned field: pin · name · its chips or range · clear
 function fieldRow(cohort, filter, field, within, onChange, redraw) {
   const row = make("div", "strip-row");
   const name = make("span", "strip-name", field.group ? `${field.group}: ${field.label}` : field.label);
@@ -231,7 +214,7 @@ function closeOnOutsideClick(container, redraw) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  5. The whole strip
+//  4. The whole strip
 // ─────────────────────────────────────────────────────────────────
 //
 //  within    row numbers this page can draw (null = every sample)
@@ -258,5 +241,5 @@ export function renderFilterStrip(container, { cohort, filter, within = null, on
 
   container.replaceChildren(...fields.map((field) =>
     fieldRow(cohort, filter, field, within ?? allRows(cohort), onChange, redraw)));
-  restoreFocus(container, wasFocused);
+  restoreFocus(container, wasFocused, "pin");   // shared/dom.js §4
 }

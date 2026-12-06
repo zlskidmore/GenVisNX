@@ -47,6 +47,7 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { enableDragPan } from "./drag-pan.js";
 import { createGuideLine, guidePx } from "./hover-guide.js";
+import { mb } from "./format.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -60,11 +61,12 @@ const ROW_MIN = 2;           // …and at least (a whole chromosome can list 200
 const LABEL_MIN_ROW = 11;    // only label rows tall enough to read
 const DURATION = 500;
 
-const mb = (bp) => d3.format(",.2f")(bp / 1e6);
 // A length in the unit that reads best: 850 kb, 20.2 Mb
-const length = (bp) => (bp >= 1e6 ? `${d3.format(",.1f")(bp / 1e6)} Mb` : `${d3.format(",")(Math.round(bp / 1e3))} kb`);
+const length = (bp) => (bp >= 1e6 ? `${mb(bp, 1)} Mb` : `${d3.format(",")(Math.round(bp / 1e3))} kb`);
 
 
+// Build the panel once; main.js then calls setData() with the samples
+// that have calls in the window, and setChosen() for the clicked one
 export function createSamplesPanel(container, readout, { onPick, onPan, onHover } = {}) {
 
   // ── 1. SVG layers (created once) ─────────────────────────────────

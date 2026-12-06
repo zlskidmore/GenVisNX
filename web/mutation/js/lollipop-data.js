@@ -43,6 +43,7 @@ const AA3 = {
   Thr: "T", Trp: "W", Tyr: "Y", Val: "V", Ter: "*", Sec: "U",
 };
 
+// "ENSP0001.1:p.Arg175His" → "R175H" (one-letter amino acids)
 export function shortProtein(hgvsp) {
   if (!hgvsp) return "";
   const change = decodeURIComponent(hgvsp).split(":").pop().replace(/^p\./, "");

@@ -24,25 +24,11 @@
 //  Plain DOM (no D3): these are boxes of text, not a chart.
 // ═════════════════════════════════════════════════════════════════
 
-
-// ─────────────────────────────────────────────────────────────────
-//  1. Small helpers
-// ─────────────────────────────────────────────────────────────────
-
-// Make an element with a class and (optionally) text, like htmltools::tags in R
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-// 1284 → "1,284"
-const formatCount = (n) => n.toLocaleString("en-US");
+import { make, formatCount } from "../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. A headline number: big numeral, its label, an optional note
+//  1. A headline number: big numeral, its label, an optional note
 //     When a filter is on, the numeral reads "112 of 500".
 // ─────────────────────────────────────────────────────────────────
 function statGroup(label, value, total, note) {
@@ -58,7 +44,7 @@ function statGroup(label, value, total, note) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  3. One module: its name (a link to open it), then a row per caller
+//  2. One module: its name (a link to open it), then a row per caller
 // ─────────────────────────────────────────────────────────────────
 //
 //  total   how many samples are in view (the meter's full width)
@@ -120,7 +106,7 @@ function moduleGroup(module, total, href) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  4. Draw the whole strip
+//  3. Draw the whole strip
 // ─────────────────────────────────────────────────────────────────
 //
 //  summary     from summarise() for the samples in the cohort (filtered)

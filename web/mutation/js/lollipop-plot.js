@@ -36,6 +36,7 @@ import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { CLASS_BY_ID, OTHER_BY_ID, prettyConsequence } from "./consequence.js";
 import { exonParts } from "./gene-model.js";
 import { siteClass } from "./lollipop-data.js";
+import { reducedMotion } from "../../shared/dom.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -59,7 +60,6 @@ const LAYOUT = {
 
 const TIME = { move: 520, spread: 380, fade: 220 };
 
-const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const fmt = d3.format(",");
 
 

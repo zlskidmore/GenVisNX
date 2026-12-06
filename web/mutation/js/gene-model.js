@@ -109,6 +109,11 @@ export function variantStart(pos, ref, alt) {
   return padded ? pos : pos - 1;
 }
 
+// Where a 0-based position falls:
+//   "cds" / "utr"   in an exon (coding part / untranslated part)
+//   "intron"        between this transcript's first and last exon
+//   "gene"          inside the gene, beyond this transcript's exons
+//   "flank"         outside the gene altogether
 export function regionOf(model, pos0) {
   if (pos0 < model.start || pos0 >= model.end) return "flank";
   const inExon = model.exons.some(([s, e]) => pos0 >= s && pos0 < e);

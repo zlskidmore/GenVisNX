@@ -53,19 +53,8 @@ import {
 } from "../shared/cohort.js";
 import { rangeFilterBody } from "../shared/range-filter.js";
 import { isPinned, pinIcon, togglePin } from "../shared/pins.js";
+import { make, formatCount, focusedKey, restoreFocus } from "../shared/dom.js";
 
-
-// ─────────────────────────────────────────────────────────────────
-//  1. Small helpers
-// ─────────────────────────────────────────────────────────────────
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const formatCount = (n) => n.toLocaleString("en-US");
 
 // A safe id fragment from a field key ("cn:cnvkit" → "cn-cnvkit")
 const idFor = (key) => key.replace(/\W/g, "-");
@@ -75,7 +64,7 @@ export const SEARCH_THRESHOLD = 8;
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. Card settings: which are open, what's typed in each search
+//  1. Card settings: which are open, what's typed in each search
 // ─────────────────────────────────────────────────────────────────
 //
 //  One object for the page: { open: Set of keys, search: { key: text } }
@@ -83,6 +72,8 @@ export const SEARCH_THRESHOLD = 8;
 // ─────────────────────────────────────────────────────────────────
 const STORAGE_KEY = "genvisnx.filterCards";
 
+// Which cards were open, and what was typed in their search boxes
+// (sessionStorage: kept while this tab is open, forgotten after)
 function loadCardSettings() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "{}");
@@ -92,6 +83,7 @@ function loadCardSettings() {
   }
 }
 
+// Remember the open cards and searches for this tab
 function saveCardSettings(settings) {
   try {
     sessionStorage.setItem(STORAGE_KEY,
@@ -105,7 +97,7 @@ const cardSettings = loadCardSettings();
 
 
 // ─────────────────────────────────────────────────────────────────
-//  3. What a collapsed card says (pure: tested in Node)
+//  2. What a collapsed card says (pure: tested in Node)
 // ─────────────────────────────────────────────────────────────────
 //
 //  summaryLine   "3 values · 1 missing"   or   "numeric · 0.35–0.90"
@@ -117,6 +109,7 @@ export function countMissing(cohort, key) {
   return countMissingValues(cohort, key);           // shared/cohort.js
 }
 
+// The one or two lines a closed card shows: a summary, or what's picked
 export function cardLines(cohort, filter, field) {
   const keep = filter[field.key];
 
@@ -161,7 +154,7 @@ export function valuesForCard(cohort, field) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  4. One value in an open category card: a row that is a toggle
+//  3. One value in an open category card: a row that is a toggle
 // ─────────────────────────────────────────────────────────────────
 //
 //  scaleMax  the field's largest WHOLE-study count: it fills the bar
@@ -171,7 +164,7 @@ function valueRow({ key, value, count, whole, scaleMax, picked, onClick }) {
   const row = make("button", "facet-row");
   row.type = "button";
   row.dataset.value = String(value).toLowerCase();          // for the search box
-  row.dataset.focusKey = `${key}|value|${value}`;           // see §8
+  row.dataset.focusKey = `${key}|value|${value}`;           // see §7
   row.setAttribute("aria-pressed", String(picked));
   // what a screen reader says: "Subtype B, 146 of 152 samples" (+ "pressed")
   row.setAttribute("aria-label", `${value}, ${formatCount(count)} of ${formatCount(whole)} samples`);
@@ -201,7 +194,7 @@ function valueRow({ key, value, count, whole, scaleMax, picked, onClick }) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  5. An open CATEGORY card's body: search box + value rows
+//  4. An open CATEGORY card's body: search box + value rows
 // ─────────────────────────────────────────────────────────────────
 function categoryBody(cohort, filter, field, onChange) {
   const body = make("div", "facet-body");
@@ -263,7 +256,7 @@ function categoryBody(cohort, filter, field, onChange) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  6. An open NUMERIC card's body: histogram + two-handle slider
+//  5. An open NUMERIC card's body: histogram + two-handle slider
 // ─────────────────────────────────────────────────────────────────
 //
 //  Lives in shared/range-filter.js now, because the filter strip on
@@ -301,7 +294,7 @@ function pinToggle(cohort, filter, field, onChange, card) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  7. One field: a card that opens and closes
+//  6. One field: a card that opens and closes
 // ─────────────────────────────────────────────────────────────────
 //
 //  The name is a disclosure button (aria-expanded), inside the card's
@@ -377,7 +370,7 @@ function fieldCard(cohort, filter, field, onChange) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  8. Draw every card, grouped: attributes, then each module's data
+//  7. Draw every card, grouped: attributes, then each module's data
 // ─────────────────────────────────────────────────────────────────
 //
 //  KEEPING THE KEYBOARD IN PLACE
@@ -389,18 +382,6 @@ function fieldCard(cohort, filter, field, onChange) {
 //    button disappears once used, so focus falls back to its card's
 //    name.
 // ─────────────────────────────────────────────────────────────────
-function focusedKey(container) {
-  const active = document.activeElement;
-  return active && container.contains(active) ? active.dataset.focusKey ?? null : null;
-}
-
-function restoreFocus(container, key) {
-  if (!key) return;
-  const byKey = (k) => [...container.querySelectorAll("[data-focus-key]")].find((n) => n.dataset.focusKey === k);
-  const fieldKey = key.split("|")[0];
-  (byKey(key) ?? byKey(`${fieldKey}|toggle`))?.focus();
-}
-
 export function renderFilterBar(container, cohort, filter, onChange) {
   const fields = filterFields(cohort);
   const wasFocused = focusedKey(container);
@@ -421,5 +402,5 @@ export function renderFilterBar(container, cohort, filter, onChange) {
     sections.push(heading, cards);
   }
   container.replaceChildren(...sections);
-  restoreFocus(container, wasFocused);
+  restoreFocus(container, wasFocused, "toggle");   // shared/dom.js §4
 }

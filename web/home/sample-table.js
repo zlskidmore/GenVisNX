@@ -21,15 +21,8 @@
 // ═════════════════════════════════════════════════════════════════
 
 import { attributeType, coverageColumn } from "../shared/cohort.js";
+import { make } from "../shared/dom.js";
 
-
-// Make an element with a class and (optionally) text
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 // How each module status is shown
 const STATUS = {

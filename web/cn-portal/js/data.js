@@ -25,16 +25,28 @@
 //  1. Loading
 // ─────────────────────────────────────────────────────────────────
 
+// ── Fetch a JSON file ───────────────────────────────────────────
+//    Every file this page loads goes through here, so a failure always
+//    says which file and why ("Couldn't load …/chr7.json (500)").
+//    optional: true turns "404 Not Found" into null instead of an
+//    error, for files a cohort may simply not have (evidence, genes).
+function fetchJson(url, { optional = false } = {}) {
+  return fetch(url).then((response) => {
+    if (optional && response.status === 404) return null;
+    if (!response.ok) throw new Error(`Couldn't load ${url} (${response.status})`);
+    return response.json();
+  });
+}
+
 // Where the manifest lives: ?data=path/to/manifest.json, or the demo
 export function manifestUrl() {
   const param = new URLSearchParams(window.location.search).get("data");
   return param ?? "data/demo/manifest.json";
 }
 
+// The manifest: chromosome layout, callers, and where their files are
 export async function loadManifest(url) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Couldn't load ${url} (${response.status})`);
-  const manifest = await response.json();
+  const manifest = await fetchJson(url);
 
   // Remember the folder, so the recurrence paths inside it resolve correctly
   manifest.baseUrl = new URL(url, window.location.href);
@@ -44,15 +56,12 @@ export async function loadManifest(url) {
 // Recurrence files are fetched once per caller, then kept here
 const recurrenceCache = new Map();
 
+// One caller's recurrence for the whole genome (the plot's data)
 export async function loadRecurrence(manifest, callerId) {
   if (!recurrenceCache.has(callerId)) {
     const caller = manifest.callers.find((c) => c.id === callerId);
-    const url = new URL(caller.recurrence, manifest.baseUrl);
-    const promise = fetch(url).then((r) => {
-      if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
-      return r.json();
-    });
-    recurrenceCache.set(callerId, promise);
+    // the PROMISE is cached, so two quick requests share one download
+    recurrenceCache.set(callerId, fetchJson(new URL(caller.recurrence, manifest.baseUrl)));
   }
   return recurrenceCache.get(callerId);
 }
@@ -188,15 +197,13 @@ export function chromosomePeaks(recurrence, chromosomes) {
 
 const callsCache = new Map();
 
+// One caller's individual calls on one chromosome
 export async function loadCalls(manifest, callerId, chrom) {
   const key = `${callerId}/${chrom}`;
   if (!callsCache.has(key)) {
     const caller = manifest.callers.find((c) => c.id === callerId);
     const url = new URL(caller.calls.replace("{chrom}", chrom), manifest.baseUrl);
-    callsCache.set(key, fetch(url).then((r) => {
-      if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
-      return r.json();
-    }));
+    callsCache.set(key, fetchJson(url));
   }
   return callsCache.get(key);
 }
@@ -270,6 +277,7 @@ export function membersAt(calls, pos, direction) {
 const sampleCache = new Map();
 const SAMPLE_CACHE_SIZE = 40;           // keep the last 40 samples in memory
 
+// Where one sample's log2 file for one chromosome lives (null: none made)
 export function sampleUrl(manifest, callerId, chrom, sampleId) {
   const caller = manifest.callers.find((c) => c.id === callerId);
   if (!caller.samples) return null;                     // this cohort has no evidence files
@@ -277,18 +285,13 @@ export function sampleUrl(manifest, callerId, chrom, sampleId) {
   return new URL(path, manifest.baseUrl);
 }
 
+// One sample's log2 evidence on one chromosome, or null if there's none
 export async function loadSample(manifest, callerId, chrom, sampleId) {
   const key = `${callerId}/${chrom}/${sampleId}`;
   if (!sampleCache.has(key)) {
     const url = sampleUrl(manifest, callerId, chrom, sampleId);
-    const promise = !url
-      ? Promise.resolve(null)
-      : fetch(url).then((r) => {
-          if (r.status === 404) return null;            // not generated: fine, say so
-          if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
-          return r.json();
-        });
-    sampleCache.set(key, promise);
+    // a missing file is fine: evidence is optional, and the page says so
+    sampleCache.set(key, url ? fetchJson(url, { optional: true }) : Promise.resolve(null));
 
     // Forget the oldest entry once the cache is full (a Map keeps
     // insertion order, so the first key is the oldest)
@@ -353,21 +356,15 @@ export function neighbourSample(members, current, step) {
 // ─────────────────────────────────────────────────────────────────
 const annotationCache = new Map();
 
-function fetchOptionalJson(url) {
-  return fetch(url).then((r) => {
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`Couldn't load ${url} (${r.status})`);
-    return r.json();
-  });
-}
-
+// One annotation file, relative to the manifest's annotation folder
 function annotationFile(manifest, path) {
   if (!manifest.annotation) return Promise.resolve(null);
   const url = new URL(path, new URL(manifest.annotation, manifest.baseUrl));
-  if (!annotationCache.has(url.href)) annotationCache.set(url.href, fetchOptionalJson(url));
+  if (!annotationCache.has(url.href)) annotationCache.set(url.href, fetchJson(url, { optional: true }));
   return annotationCache.get(url.href);
 }
 
+// Everything the chromosome track needs for one chromosome
 export async function loadAnnotation(manifest, chrom) {
   const [cytobands, genes, info] = await Promise.all([
     annotationFile(manifest, "cytobands.json"),

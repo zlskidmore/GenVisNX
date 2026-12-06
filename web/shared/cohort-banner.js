@@ -32,27 +32,16 @@
 //      import { renderCohortBanner } from "../shared/cohort-banner.js";
 //      renderCohortBanner(container, { cohort, filter, nSamples, nTotal, onChange });
 //
-//  Styles: shared/app.css §5.
+//  Styles: shared/scss/_components.scss, "Filtered view" banner.
 // ═════════════════════════════════════════════════════════════════
 
 import { clearField, filterParts, isFiltered } from "./cohort.js";
+import { make, formatCount } from "./dom.js";
 
-
-// ─────────────────────────────────────────────────────────────────
-//  1. Small helpers
-// ─────────────────────────────────────────────────────────────────
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const formatCount = (n) => n.toLocaleString("en-US");
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. The headline count (pure: tested in Node)
+//  1. The headline count (pure: tested in Node)
 // ─────────────────────────────────────────────────────────────────
 //
 //  "27 of 500 samples", or "1 of 500 samples" (no awkward "1 samples"
@@ -64,7 +53,7 @@ export function bannerCount(nSamples, nTotal) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  3. Draw the banner
+//  2. Draw the banner
 // ─────────────────────────────────────────────────────────────────
 //
 //  container   an empty element; this function fills (or hides) it

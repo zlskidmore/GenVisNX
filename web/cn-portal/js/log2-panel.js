@@ -51,6 +51,8 @@ import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { lastStartAtOrBefore, levelAt, nearestBin } from "./data.js";
 import { enableDragPan } from "./drag-pan.js";
 import { createGuideLine, guidePx } from "./hover-guide.js";
+import { reducedMotion } from "../../shared/dom.js";
+import { mb } from "./format.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -62,11 +64,11 @@ const Y_LIMIT = 2;               // y-axis is −2 … +2 for every sample
 const DOT_RADIUS = 1.6;
 const DURATION = 450;
 
-const mb = (bp, digits = 2) => d3.format(`,.${digits}f`)(bp / 1e6);
 const signed = d3.format("+.2f");
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 
+// Build the panel once; it returns { setData, … } and redraws itself
+// whenever main.js hands it a new sample or window
 export function createLog2Panel(container, readout, { onPan, onHover } = {}) {
 
   // ── 1. Layers, back to front ─────────────────────────────────────

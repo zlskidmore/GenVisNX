@@ -55,38 +55,19 @@
 
 
     /* ═════════════════════════════════════════════════════════════
-       2. Page layout (same pattern as the CN page)
+       2. Page layout: only what is particular to this page
+          (controls row, dropdowns, the file button, legend, swatches,
+          headline, note and error are shared: ../shared/app.css)
        ═════════════════════════════════════════════════════════════ */
-    main { max-width: 1400px; margin: 0 auto; padding: 24px 20px 48px; }
-    /* page title, subtitle and badge: shared (app.css, typography) */
-    .muted { color: var(--ink-2); }
-    .error { color: var(--ink); font-weight: 600; }
+    main { max-width: 1400px; }
 
-    /* ── Controls: one row above the chart ───────────────────── */
-    .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
-    select, .file-button {
-      font: inherit; font-size: 14px; color: var(--ink);
-      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
-      padding: 4px 10px; cursor: pointer;
-    }
-    select:hover, .file-button:hover { border-color: var(--ink-3); }
-    .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-    .file-button:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
-
-    /* ── Legend: text in text inks, the swatch carries the colour ─ */
-    .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
-    .swatch {
-      display: inline-block; width: 10px; height: 10px; border-radius: 2px;
-      margin-right: 5px; vertical-align: -1px;
-    }
+    /* ── the "2+ in one gene" legend key: a dot in a box ──────── */
     .swatch.multi { background: var(--surface-2); border: 1px solid var(--rule); position: relative; }
     .swatch.multi span {
       position: absolute; left: 2.5px; top: 2.5px; width: 3px; height: 3px;
       border-radius: 50%; background: var(--ink);
     }
 
-    .headline { font-size: 17px; margin: 4px 0 8px; }
-    .note { font-size: 13px; color: var(--ink-2); max-width: 90ch; }
 
 
     /* ═════════════════════════════════════════════════════════════
@@ -109,12 +90,12 @@
     .hit { fill: transparent; }
     .highlight rect { fill: none; stroke: var(--ink); stroke-width: 1; }
 
-    /* ── The tooltip ──────────────────────────────────────────── */
-    /* gene names are buttons: they open the lollipop plot */
+    /* ── Gene names are buttons: they open the lollipop plot ──── */
     .hits.clickable .hit { cursor: pointer; }
     .gene-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
     .gene-labels .selected .gene { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
+    /* ── The tooltip ──────────────────────────────────────────── */
     .tooltip {
       position: absolute; z-index: 2; pointer-events: none;
       max-width: 280px; padding: 6px 9px;

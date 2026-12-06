@@ -70,6 +70,7 @@ export function pinnedFields(fields, pins) {
 // ─────────────────────────────────────────────────────────────────
 let memory = null;                                 // fallback when storage is off
 
+// The pinned field keys, in pin order
 export function loadPins() {
   try {
     return parsePins(localStorage.getItem(STORAGE_KEY));
@@ -78,6 +79,7 @@ export function loadPins() {
   }
 }
 
+// Keep the list in memory AND in localStorage (if allowed)
 function savePins(pins) {
   memory = pins;
   try {
@@ -87,10 +89,12 @@ function savePins(pins) {
   }
 }
 
+// Is this field in the strip on module pages?
 export function isPinned(key) {
   return loadPins().includes(key);
 }
 
+// Pin it if it isn't, unpin it if it is; returns the new list
 export function togglePin(key) {
   const next = togglePinIn(loadPins(), key);
   savePins(next);

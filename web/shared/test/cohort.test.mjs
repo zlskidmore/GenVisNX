@@ -1,5 +1,5 @@
 // ═════════════════════════════════════════════════════════════════
-//  cohort.test.mjs · The counting behind the home page's tiles
+//  cohort.test.mjs · The counting behind the home page's overview strip
 //
 //  Run:   node --test web/shared/test/
 // ═════════════════════════════════════════════════════════════════
@@ -87,7 +87,7 @@ test("moduleCoverage: a subset of rows counts only those rows", () => {
 // ═════════════════════════════════════════════════════════════════
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url)));
 
-test("demo: tiles agree with the CN page's numbers", () => {
+test("demo: the overview agrees with the CN page's numbers", () => {
   const cohort = read("../../data/demo/cohort.json");
   const cnPage = read("../../cn-portal/data/demo/manifest.json");
   const summary = summarise(cohort);

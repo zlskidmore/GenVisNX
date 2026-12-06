@@ -47,6 +47,8 @@ import {
 import { renderCohortBanner } from "../../shared/cohort-banner.js";
 import { renderFilterStrip } from "../../shared/filter-strip.js";
 import { cnRuleArgs, useManifest } from "./selection.js";
+import { reducedMotion } from "../../shared/dom.js";
+import { mb, pct } from "./format.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -79,17 +81,13 @@ const el = {
   annotationSource: document.querySelector("#annotation-source"),
 };
 
-// 0.183 → "18%". A cohort with no profiled samples gives 0/0 = NaN → "–"
-const pct = (fraction) => Number.isFinite(fraction) ? `${Math.round(fraction * 100)}%` : "–";
-const mb = (bp) => (bp / 1e6).toFixed(1);
 // A range in Mb with enough decimals to tell the ends apart:
 //   140.2–140.6 Mb, but 140.212–140.247 Mb for a step under 1 Mb
 const mbRange = (a, b) => {
   const digits = b - a < 1e6 ? 3 : 1;
-  return `${(a / 1e6).toFixed(digits)}–${(b / 1e6).toFixed(digits)} Mb`;
+  return `${mb(a, digits)}–${mb(b, digits)} Mb`;
 };
 const PLURAL = { gain: "gains", loss: "losses" };
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -597,7 +595,7 @@ async function main() {
       const part = (dir, peak) => peak.n === 0
         ? `no ${PLURAL[dir]}`
         : `<span class="${dir}-text">${dir}</span> peaks at ${pct(peak.n / n)} ` +
-          `(${mb(peak.start)}–${mb(peak.end)} Mb)`;
+          `(${mbRange(peak.start, peak.end)})`;   // narrow peaks get more decimals
       el.headline.innerHTML = `On <b>${state.chrom}</b>, ${part("gain", p.gain)}; ${part("loss", p.loss)}.`;
     }
 
@@ -624,9 +622,9 @@ async function main() {
       tr.innerHTML = `
         <th scope="row">${p.chrom}</th>
         <td class="num">${p.gain.n ? pct(p.gain.n / n) : "–"}</td>
-        <td class="muted">${p.gain.n ? `${mb(p.gain.start)}–${mb(p.gain.end)} Mb` : ""}</td>
+        <td class="muted">${p.gain.n ? mbRange(p.gain.start, p.gain.end) : ""}</td>
         <td class="num">${p.loss.n ? pct(p.loss.n / n) : "–"}</td>
-        <td class="muted">${p.loss.n ? `${mb(p.loss.start)}–${mb(p.loss.end)} Mb` : ""}</td>`;
+        <td class="muted">${p.loss.n ? mbRange(p.loss.start, p.loss.end) : ""}</td>`;
       const open = () => openChrom(p.chrom);
       tr.addEventListener("click", open);
       tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });

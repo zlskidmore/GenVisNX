@@ -99,11 +99,13 @@ const lolliPlot = createLollipop(el.lollipop, { onSelect: (site) => selectSite(s
 //  A setting at its default is left OUT of the URL, so links stay short.
 const OWN_KEYS = ["genes", "gene", "scale"];
 
+// One of this page's own settings from the address, or null
 function hashParam(key) {
   const part = location.hash.replace(/^#/, "").split("&").find((p) => p.startsWith(`${key}=`));
   return part ? decodeURIComponent(part.slice(key.length + 1)) : null;
 }
 
+// How many genes to show (one of GENE_CHOICES)
 function genesFromHash() {
   const n = Number(hashParam("genes"));
   return GENE_CHOICES.includes(n) ? n : DEFAULT_GENES;
@@ -111,6 +113,8 @@ function genesFromHash() {
 const geneFromHash = () => hashParam("gene") || null;
 const trueScaleFromHash = () => hashParam("scale") === "true";
 
+// Write the page's settings into the address. Anything left out keeps
+// its current value; Back then steps through the changes.
 function setHash({
   genes = genesFromHash(), gene = geneFromHash(), trueScale = trueScaleFromHash(),
   cohort = cohortTextFromHash(location.hash),
@@ -142,6 +146,7 @@ async function readText(blobOrResponse, name) {
   return new Response(stream).text();
 }
 
+// The demo VCF (or any path), fetched from the server
 async function loadFromServer(path) {
   const url = new URL(path, APP_ROOT);
   const response = await fetch(url);
@@ -149,6 +154,7 @@ async function loadFromServer(path) {
   return { name: path.split("/").pop(), vcf: parseVcf(await readText(response, path)) };
 }
 
+// A VCF you picked with "Open a VCF…": read in the browser, never uploaded
 async function loadFromFile(file) {
   return { name: file.name, vcf: parseVcf(await readText(file, file.name)) };
 }
@@ -340,6 +346,8 @@ let lolli = null;                                     // what's drawn: { gene, l
 let selectedKey = null;                               // the clicked site (kept across cohort changes)
 let scrollToLollipop = false;                         // set by an oncoprint click
 
+// The gene's exons and coding region, from the annotation files the CN
+// page's tools make; { model } or { error } that the page can show
 async function loadGeneModel(gene) {
   const hit = loaded.vcf.variants.find((v) => v.gene === gene);
   if (!hit) return { error: `${gene} has no variants in ${loaded.name}.` };
@@ -359,6 +367,7 @@ async function loadGeneModel(gene) {
   return model ? { model } : { error: `${gene} isn't in the gene annotation for ${chrom}.` };
 }
 
+// Draw (or hide) the lollipop plot for the gene in the address
 async function renderLollipop(samples, view, { animate, ticket }) {
   const gene = geneFromHash();
   el.gene.value = gene ?? "";
@@ -418,6 +427,7 @@ function selectSite(key) {
   renderPanel();
 }
 
+// Fill the side panel with the clicked lollipop's site (or a hint)
 function renderPanel() {
   const site = lolli?.lp.sites.find((s) => s.key === selectedKey) ?? null;
   renderSitePanel(el.panel, site, {

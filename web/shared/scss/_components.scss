@@ -310,3 +310,57 @@
 @media (prefers-reduced-motion: reduce) {
   .theme-toggle label, .theme-toggle .icon { transition: none; }
 }
+
+
+
+/* ═════════════════════════════════════════════════════════════════
+   Pieces the analysis pages share (Copy number, Mutations)
+      Each page used to carry its own copy of these; the copies had
+      drifted apart by a few pixels. One copy now.
+
+        [Caller ▾] [Open a VCF…]          ■ Gain  ■ Loss   ← .controls
+        The most recurrent gain is on chr8 (33%) …         ← .headline
+        (the plot)
+        591 coding mutations in 156 samples …              ← .note
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── small text roles ──────────────────────────────────────────── */
+.muted { color: var(--ink-2); }
+.note { max-width: 85ch; font-size: 13px; color: var(--ink-2); }
+.error { color: var(--gain); font-weight: 600; }   /* red reads as "problem" */
+
+/* ── the one sentence a reader should take away from the plot ──── */
+.headline { margin: 4px 0 4px; font-size: 17px; }
+
+/* ── one row of controls above a plot; the legend sits far right ─ */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+  margin-bottom: 10px;
+}
+.controls label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
+
+/* ── the quiet control look: dropdowns, and a <label> that wraps a
+      file input (.file-button). The Copy number page gives all its
+      <button>s the same look in its own <style>. ─────────────── */
+select, .file-button {
+  font: inherit; font-size: 14px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 4px 10px; cursor: pointer;
+}
+select:hover, .file-button:hover { border-color: var(--ink-3); }
+
+/* the real file input is invisible; the label around it is the button */
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-button:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── a legend: words in text inks, the swatch carries the colour ── */
+.legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto;
+  font-size: 13px; color: var(--ink-2);
+}
+.swatch {
+  display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  margin-right: 5px; vertical-align: -1px;
+}
+.swatch.gain { background: var(--gain); }
+.swatch.loss { background: var(--loss); }

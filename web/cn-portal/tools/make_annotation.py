@@ -81,7 +81,12 @@ def open_text(path):
 
 
 def normalize_chrom(name):
-    """'1' → 'chr1', 'MT' → 'chrM', 'chr7' stays. Same idea as genome.normalize_chrom."""
+    """'1' → 'chr1', 'chr7' stays. A simpler cousin of genome.normalize_chrom.
+
+    This script runs with plain python3 (nothing to install), so it can't
+    import the engine; hence its own copy. Names it doesn't know, like
+    'MT' → 'chrMT', pass through and are dropped by CHROMS above.
+    """
     return name if name.startswith("chr") else f"chr{name}"
 
 

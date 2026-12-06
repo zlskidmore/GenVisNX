@@ -69,6 +69,8 @@ import { cohortTextFromHash, hashWithCohortText } from "../../shared/cohort.js";
 
 const MB = 1e6;
 
+// The page's state → "#cohort=…&caller=cnvkit&chr=chr7&x=140.1-140.6"
+// (only the parts that differ from the defaults)
 export function stateToHash(state) {
   const parts = [`caller=${state.caller}`];
   if (state.chrom) {

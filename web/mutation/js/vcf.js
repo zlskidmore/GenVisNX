@@ -62,6 +62,7 @@ export function csqFieldsFromHeader(line) {
   return match ? match[1].trim().split("|") : null;
 }
 
+// From the ## lines: the CSQ field names; from #CHROM: the sample names
 export function parseHeader(lines) {
   let csqFields = null;
   let samples = null;
@@ -145,6 +146,9 @@ export function entriesForAllele(entries, alleleNumber, csqAllele) {
   return entries.filter((e) => e.Allele === csqAllele);
 }
 
+// VEP writes one CSQ entry per transcript. Pick the one to plot:
+// VEP's own PICK flag, else the canonical transcript, else the most
+// severe plotted class
 export function pickEntry(entries) {
   if (!entries.length) return null;
   const picked = entries.find((e) => e.PICK === "1");
@@ -218,6 +222,8 @@ export function isPassing(filter) {
   return filter === "PASS" || filter === ".";
 }
 
+// One data line → one variant per (ALT allele × sample that carries it).
+// Lines and alleles we leave out are counted in `skipped`, by reason.
 export function parseRecord(line, { samples, csqFields }, skipped) {
   const cols = line.split("\t");
   const chrom = cols[COL.CHROM];

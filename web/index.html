@@ -37,9 +37,8 @@
     /* ═════════════════════════════════════════════════════════════
        1. Page layout
        ═════════════════════════════════════════════════════════════ */
-    main { max-width: 1180px; padding: 24px 28px 48px; }
+    main { max-width: 1180px; }   /* margin and padding: shared (_layout.scss) */
     /* page title, subtitle and badge: shared (app.css, typography) */
-    .error { color: var(--gain); font-weight: 600; }
 
     /* ═════════════════════════════════════════════════════════════
        2. Cohort overview: one strip (home/overview.js)
@@ -107,7 +106,7 @@
     .caller-extra:empty { display: none; }
 
     /* ═════════════════════════════════════════════════════════════
-       3. (The "Filtered view" banner is shared: shared/app.css §5)
+       3. (The "Filtered view" banner is shared: shared/scss/_components.scss)
        ═════════════════════════════════════════════════════════════ */
 
     button {
@@ -214,7 +213,7 @@
     .facet-of { color: var(--ink-3); }
 
     /* ── a numeric card: its histogram + slider styles are shared
-       with the module pages' filter strip: shared/app.css §7 ───── */
+       with the module pages' filter strip: shared/scss/_components.scss ── */
 
     /* ═════════════════════════════════════════════════════════════
        6. The sample table (home/sample-table.js)
@@ -245,7 +244,6 @@
     .empty-note { padding: 18px; color: var(--ink-2); margin: 0; }
 
     @media (max-width: 760px) {
-      main { padding: 18px 14px 40px; }
       .overview-group { padding: 2px 16px; }
       .overview-value { font-size: 32px; }
     }

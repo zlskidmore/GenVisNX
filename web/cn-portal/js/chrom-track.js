@@ -38,6 +38,7 @@
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import { geneness, visibleGenes, packGenes, clampWindow } from "./track-layout.js";
 import { createGuideLine, guidePx } from "./hover-guide.js";
+import { mb } from "./format.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -61,7 +62,6 @@ const EXON_DETAIL_BP_PER_PX = 2_000;   // closer than this: draw exons and stran
 // How dark each Giemsa stain is (0 = background, 1 = ink)
 const STAIN = { gneg: 0.04, gpos25: 0.22, gpos50: 0.42, gpos75: 0.62, gpos100: 0.82, gvar: 0.3, stalk: 0.12, acen: 0.55 };
 
-const mb = (bp, digits = 2) => d3.format(`,.${digits}f`)(bp / 1e6);
 const kb = d3.format(",");
 const TYPE_LABEL = { protein_coding: "protein-coding", lncRNA: "lncRNA" };
 const PRIORITY = { protein_coding: 2, lncRNA: 1 };

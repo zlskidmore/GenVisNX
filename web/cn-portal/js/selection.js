@@ -88,10 +88,13 @@ export function samplesInWindow(calls, rule) {
 const DEMO_MANIFEST = new URL("../data/demo/manifest.json", import.meta.url).href;
 let manifestPromise = null;
 
+// The CN page already has its manifest: hand it over, so a rule never
+// downloads it a second time
 export function useManifest(manifest) {
   manifestPromise = Promise.resolve(manifest);
 }
 
+// The manifest to evaluate rules against (the demo's, if no page gave one)
 function currentManifest() {
   manifestPromise ??= loadManifest(DEMO_MANIFEST);
   return manifestPromise;

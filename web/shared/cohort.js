@@ -51,6 +51,7 @@ export const COHORT_URL = new URL("data/demo/cohort.json", APP_ROOT);
 // ─────────────────────────────────────────────────────────────────
 let cohortPromise = null;
 
+// cohort.json, fetched ONCE per page: every caller gets the same promise
 export function loadCohort(url = COHORT_URL) {
   if (!cohortPromise) {
     cohortPromise = fetch(url).then((response) => {
@@ -213,6 +214,8 @@ export function attributeType(cohort, attr) {
   return cohort.attribute_types?.[attr] ?? "category";
 }
 
+// Every field you can filter on: the sheet's attributes first, then one
+// "profiled / failed / not run" field per module caller
 export function filterFields(cohort) {
   const attributes = cohort.attributes.map((attr) => ({
     key: attr, label: attr, group: null, type: attributeType(cohort, attr),
@@ -530,11 +533,14 @@ function safeDecode(text) {
 // ─────────────────────────────────────────────────────────────────
 const COHORT_KEY = "cohort=";
 
+// "#cohort=tissue:primary&chr=chr7" → "tissue:primary" ("" if none)
 export function cohortTextFromHash(hash) {
   const part = hash.replace(/^#/, "").split("&").find((p) => p.startsWith(COHORT_KEY));
   return part ? part.slice(COHORT_KEY.length) : "";
 }
 
+// The same hash with its cohort part replaced (or removed, when text is ""),
+// the cohort always first, every other part kept as it was
 export function hashWithCohortText(hash, text) {
   const others = hash.replace(/^#/, "").split("&")
     .filter((p) => p && !p.startsWith(COHORT_KEY));
@@ -572,6 +578,7 @@ export function filterParts(filter, cohort) {
     });
 }
 
+// The whole filter as one line of text: "tissue: primary · purity: 0.4–0.9"
 export function describeFilter(filter, cohort) {
   return filterParts(filter, cohort).map((part) => part.text).join(" · ");
 }

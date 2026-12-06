@@ -35,43 +35,33 @@
 
   <style>
     /* ═════════════════════════════════════════════════════════════
-       1. Colour tokens, base text and the sidebar frame now live in
-          ../shared/app.css (linked above), so every page matches.
+       1. Shared with every page, in ../shared/app.css (from the Sass
+          in ../shared/scss/): colours, fonts, sidebar, page title,
+          section headings, the banner, the filter strip, and the
+          controls row / legend / headline / note used below.
        ═════════════════════════════════════════════════════════════ */
 
     /* ═════════════════════════════════════════════════════════════
-       2. Page layout
+       2. Page layout: only what is particular to this page
        ═════════════════════════════════════════════════════════════ */
-    main { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
-    /* page title, subtitle and badge: shared (app.css, typography) */
-    .muted { color: var(--ink-2); }
-
-    /* (The "Filtered view" banner is shared: shared/app.css §5) */
+    main { max-width: 1280px; }
 
     /* ── Sample profile: hidden until a chromosome is open ────── */
     .profile-section:has(#evidence-header:empty) { display: none; }
 
-    /* ── Controls: one row above the chart ───────────────────── */
-    .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
-    .controls label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
-    select, button {
+    /* ── Every button on this page: the same quiet look as the
+          shared dropdowns (select) ─────────────────────────────── */
+    button {
       font: inherit; font-size: 14px; color: var(--ink);
       background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
       padding: 4px 10px; cursor: pointer;
     }
-    button:hover, select:hover { border-color: var(--ink-3); }
+    button:hover { border-color: var(--ink-3); }
 
-    .legend { display: flex; gap: 14px; margin-left: auto; font-size: 13px; color: var(--ink-2); }
-    .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
-    .swatch.gain { background: var(--gain); }
-    .swatch.loss { background: var(--loss); }
-
-    .headline { font-size: 17px; margin: 4px 0 2px; }
+    /* ── words underlined in the plot's colours ──────────────── */
     .gain-text { color: var(--ink); border-bottom: 2px solid var(--gain); }
     .loss-text { color: var(--ink); border-bottom: 2px solid var(--loss); }
     .hint { font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
-    .note { font-size: 13px; color: var(--ink-2); max-width: 80ch; }
-    .error { color: var(--gain); font-weight: 600; }
 
     /* ═════════════════════════════════════════════════════════════
        3. The plot (SVG drawn by recurrence-plot.js)

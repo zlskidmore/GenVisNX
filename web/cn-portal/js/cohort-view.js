@@ -100,6 +100,8 @@ export function unionIntervals(intervals) {
   return merged;
 }
 
+// Recount recurrence from the calls of the samples in the cohort:
+// the same answer the engine gives for everyone, for any subset
 export function recurrenceFromCalls(callsByChrom) {
   const chromosomes = {};
 
@@ -193,12 +195,15 @@ export function cohortCounts(cohort, rows, callerId) {
 // ─────────────────────────────────────────────────────────────────
 const viewCache = new Map();
 
+// The view for one caller + cohort, computed once and then cached
 export function loadCohortView(manifest, callerId, cohortText) {
   const key = `${callerId}|${cohortText}`;
   if (!viewCache.has(key)) viewCache.set(key, buildView(manifest, callerId, cohortText));
   return viewCache.get(key);
 }
 
+// Work the view out: who's in the cohort, how many were profiled, and
+// the recurrence for just them
 async function buildView(manifest, callerId, cohortText) {
   // ── a. no cohort in the URL: the whole callset, as before ─────
   const everyone = () => ({

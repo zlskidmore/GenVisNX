@@ -89,7 +89,7 @@ from genvisnx.cn_records import read_tsv_as_text
 #   to the home page (web/index.html). A new module adds one entry here
 #   and one branch in build_cohort() (§3) for its manifest.
 #
-#   The ORDER here is the order of the sidebar and the home page's tiles.
+#   The ORDER here is the order of the sidebar and the home page's overview strip.
 MODULES = {
     "cn":  {"label": "Copy number", "href": "cn-portal/"},
     "mut": {"label": "Mutations",   "href": "mutation/"},

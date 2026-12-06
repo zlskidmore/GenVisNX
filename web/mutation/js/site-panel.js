@@ -29,19 +29,9 @@
 
 import { CLASS_BY_ID, OTHER_BY_ID, prettyConsequence } from "./consequence.js";
 import { siteClass } from "./lollipop-data.js";
+import { make, formatCount } from "../../shared/dom.js";
 
 
-// ─────────────────────────────────────────────────────────────────
-//  1. Helpers
-// ─────────────────────────────────────────────────────────────────
-function make(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-const fmt = (n) => n.toLocaleString("en-US");
 
 //  VEP fields shown first, in this order; anything else VEP wrote
 //  follows. Allele and SYMBOL are already said elsewhere.
@@ -59,7 +49,7 @@ function vepRows(csq) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  2. The panel
+//  1. The panel
 // ─────────────────────────────────────────────────────────────────
 export function renderSitePanel(container, site, { nSamples = 0, gene = "", describe = () => [], onClose } = {}) {
   // ── a. nothing chosen: say what to do ────────────────────────
@@ -81,7 +71,7 @@ export function renderSitePanel(container, site, { nSamples = 0, gene = "", desc
 
   const sub = make("p", "panel-sub");
   sub.append(make("span", `swatch ${siteClass(site)}`), make("em", null, gene), ` · ${kind}`);
-  const where = make("p", "panel-sub muted", `${site.chrom}:${fmt(site.pos)} · ${regionWords[site.region] ?? site.region}`);
+  const where = make("p", "panel-sub muted", `${site.chrom}:${formatCount(site.pos)} · ${regionWords[site.region] ?? site.region}`);
   const pct = nSamples ? Math.round((100 * site.nSamples) / nSamples) : 0;
   const count = make("p", "panel-count");
   count.append(make("strong", null, `${site.nSamples} of ${nSamples}`), ` samples (${pct}%)`);
