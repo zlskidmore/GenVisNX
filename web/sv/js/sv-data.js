@@ -10,6 +10,7 @@
 //
 //  Also here, so the plot and the panel can't disagree:
 //    §1  TYPES         the four kinds of event, their names and order
+//    §3  chromSummary / pairSummary   the zoomed views' headlines
 //    §3b eventWindow   the zoom window that frames one event
 //    §4  fusionName    which gene comes first in a fusion, if any
 //    §5  formatting    sizes ("3.1 Mb") and positions ("chr9:130,854,000")
@@ -124,6 +125,19 @@ export function chromSummary(events, chrom) {
   const inter = events.filter((e) => !isIntra(e) && (e.a.chrom === chrom || e.b.chrom === chrom));
   const samples = new Set([...intra, ...inter].flatMap((e) => e.carriers.map((c) => c.sample)));
   return { intra, inter, nSamples: samples.size };
+}
+
+
+// Two chromosomes unrolled together (the pair view's headline):
+//   between   translocations joining the two
+//   withinA   events with both ends on the first; withinB, the second
+//   samples   how many samples carry a translocation between them
+export function pairSummary(events, chromA, chromB) {
+  const joins = (e) => (e.a.chrom === chromA && e.b.chrom === chromB) || (e.a.chrom === chromB && e.b.chrom === chromA);
+  const between = events.filter(joins);
+  const within = (chrom) => events.filter((e) => e.a.chrom === chrom && e.b.chrom === chrom);
+  const samples = new Set(between.flatMap((e) => e.carriers.map((c) => c.sample)));
+  return { between, withinA: within(chromA), withinB: within(chromB), nSamples: samples.size };
 }
 
 

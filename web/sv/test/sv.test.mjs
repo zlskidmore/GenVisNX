@@ -19,8 +19,10 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { normalizeChrom } from "../js/genome.js";
 import { parseBndAlt, parseSvVcf, readCarriers } from "../js/sv-vcf.js";
-import { buildSvView, chromSummary, eventWindow, formatSize, fusionName } from "../js/sv-data.js";
-import { angleOf, buildRing, clampView, MIN_VIEW_BP, polar, unroller } from "../js/circos-geometry.js";
+import { buildSvView, chromSummary, eventWindow, formatSize, fusionName, pairSummary } from "../js/sv-data.js";
+import {
+  angleOf, buildRing, clampView, cubicControls, lineControl, MIN_VIEW_BP, polar, quadAsCubic, unroller,
+} from "../js/circos-geometry.js";
 import { genesAt, keptExons, numberedExons, regionInGene } from "../js/breakpoint-genes.js";
 import { GRCH38 } from "../js/genome.js";
 
@@ -225,6 +227,42 @@ test("unroller with a view: the view fills the line, the rest falls off its ends
   assert.ok(close(place(1_500_000), [0, -150]));
   assert.ok(close(place(2_000_000), [300, -150]));
   assert.ok(place(3_000_000)[0] > 300);                   // outside the view: past the end (clipped)
+});
+
+test("lineControl: below the line by default, above it with { up: true }", () => {
+  const room = { lineWidth: 100, maxDepth: 50 };
+  // a full-width arc reaches maxDepth: its control is twice that away
+  assert.deepEqual(lineControl([0, 10], [100, 10], room), [50, 110]);
+  assert.deepEqual(lineControl([0, 10], [100, 10], room, { up: true }), [50, -90]);
+});
+
+test("pair view: a quadratic as a cubic, and the flat S-bend's controls", () => {
+  // the cubic's controls are 2/3 of the way from each end to the quadratic's control
+  //  (rounded: 2/3 isn't exact in floating point)
+  const round = (pt) => pt.map((v) => Math.round(v * 1e9) / 1e9);
+  const [c1, c2] = quadAsCubic([0, 0], [30, 60], [90, 0]);
+  assert.deepEqual(round(c1), [20, 40]);
+  assert.deepEqual(round(c2), [50, 40]);
+  // flat: straight down from each end, to halfway between the lines
+  assert.deepEqual(cubicControls([10, -100], [80, 100]), [[10, 0], [80, 0]]);
+});
+
+test("pairSummary: between the two, and within each", () => {
+  const ev = (a, b, samples) => ({
+    a: { chrom: a, pos: 1 }, b: { chrom: b, pos: 2 }, carriers: samples.map((sample) => ({ sample })),
+  });
+  const events = [
+    ev("chr9", "chr22", ["S1", "S2"]),
+    ev("chr22", "chr9", ["S2", "S3"]),      // written from the other side: still between them
+    ev("chr9", "chr9", ["S4"]),
+    ev("chr22", "chr22", ["S5"]),
+    ev("chr9", "chr1", ["S6"]),             // a third chromosome: not counted
+  ];
+  const s = pairSummary(events, "chr9", "chr22");
+  assert.equal(s.between.length, 2);
+  assert.equal(s.withinA.length, 1);
+  assert.equal(s.withinB.length, 1);
+  assert.equal(s.nSamples, 3);              // S1, S2, S3: carriers of a translocation between them
 });
 
 test("clampView: in order, on the chromosome, never too narrow", () => {

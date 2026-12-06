@@ -21,6 +21,16 @@
 //                                          deeper the farther they reach
 //                                          (drag the empty space to PAN)
 //
+//      click a translocation's chord: BOTH its chromosomes unroll,
+//      one above the other
+//
+//        ╭──╮  ╭─────╮                     ← events within the top one, above it
+//      9 ▮▮▯▯▮▮▮▯▯▯▮▮▮▯▮▮▮▯▮▮▯▮            the top chromosome (and its axis)
+//                    │  ╲   chr9:130,840,112   the event you're on, labelled
+//                     ╲  ╲                  ← translocations between the two
+//      22   ▮▮▯▯▮▮▮▯▯▯▮●▯▮▮▮▯▮            the bottom chromosome
+//               ╰──╯                        ← events within it, below it
+//
 //  • Colour is the kind of event (sv-data.js TYPES); line WIDTH grows
 //    with the number of samples that share that exact event.
 //  • Hover a curve: it's picked out and the side panel shows it.
@@ -28,11 +38,13 @@
 //
 //  USE IT
 //      const plot = createCircos(container, { onHover, onSelect, onChrom, onView, getGenes });
-//      plot.draw({ events, cytobands }, { chrom, view, selectedKey, animate })
+//      plot.draw({ events, cytobands }, { chrom, view, pair, selectedKey, animate })
 //        events      buildSvView(…).events
 //        cytobands   { chr1: {start, end, name, stain}, … } or null
 //        chrom       the chromosome to unroll ("chr3"), or null for the circle
 //        view        [lo, hi] bp of it to show (zero-based), or null for all of it
+//        pair        ["chr9", "chr22"]: unroll these two together instead
+//                    (top, bottom); null for none. Not with chrom.
 //      onHover(event | null)   the pointer is on a curve (or left it)
 //      onSelect(event)         a curve was clicked
 //      onChrom(chrom)          a chromosome was clicked
@@ -40,8 +52,8 @@
 //      getGenes(chrom)         → Promise of that chromosome's gene table (or null)
 //
 //  THE MOVES, always in this order
-//      zoom back out to the whole chromosome  →  roll it up  →
-//      unroll the new one  →  zoom into its view
+//      zoom back out to the whole chromosome  →  roll it (or the pair) up  →
+//      unroll the new one (or the new pair)  →  zoom into its view
 //    Each step skips itself when there's nothing to do. A newer draw()
 //    cancels whatever is still running (see `sequence` in §5).
 //
@@ -54,10 +66,11 @@
 
 import * as d3 from "https://cdn.jsdelivr.net/npm/d3@7.9.0/+esm";
 import {
-  angleOf, bandPath, buildRing, circleControl, clampView, curvePath, lerpPoint, lineControl, unroller,
+  angleOf, bandPath, buildRing, circleControl, clampView, cubicControls, cubicPath, curvePath,
+  lerpPoint, lineControl, quadAsCubic, unroller,
 } from "./circos-geometry.js";
 import { GRCH38, shortName } from "./genome.js";
-import { isIntra } from "./sv-data.js";
+import { formatPosition, isIntra } from "./sv-data.js";
 import { createGeneTrack } from "./sv-gene-track.js";
 import { reducedMotion } from "../../shared/dom.js";
 
@@ -77,6 +90,9 @@ const LAYOUT = {
   axisRoom: 26,      // under the ideogram: the axis, before genes / arcs start
   stub: 40,          // a translocation's stem, above the ideogram
   bottomRoom: 14,    // below the deepest arc
+  // ── two chromosomes unrolled together ──
+  pairLine: 0.29,    // each line sits this share of the plot's size from the centre
+  pairLabel: 14,     // the chromosome's name, this far left of its line
 };
 
 const TIME = { unroll: 950, zoom: 650, fade: 260 };
@@ -93,6 +109,8 @@ const strength = (n) => Math.min(0.9, 0.45 + (n - 1) * 0.1);
 // Two views are the same if they agree to the base
 const sameView = (v, w) => Boolean(v && w) && Math.abs(v[0] - w[0]) < 1 && Math.abs(v[1] - w[1]) < 1;
 const sameGoal = (v, w) => (v === null && w === null) || sameView(v, w);
+const samePair = (p, q) => (p === null && q === null) || (Boolean(p && q) && p[0] === q[0] && p[1] === q[1]);
+const lerp = (a, b, k) => a + (b - a) * k;
 
 // Tick labels in Mb, with just enough decimals to tell neighbours apart:
 //   a 100 Mb view → "40", "60";  a 200 kb view → "42.28", "42.30"
@@ -124,6 +142,7 @@ export function createCircos(container, {
   const gTrack = clipped.append("g").attr("class", "gene-track");
   const gLinks = clipped.append("g").attr("class", "links");
   const gStubLabels = clipped.append("g").attr("class", "stub-labels");
+  const gMarks = clipped.append("g").attr("class", "marks");          // the pair view's "you are here"
   const gHits = clipped.append("g").attr("class", "link-hits");
   const gBrush = root.append("g").attr("class", "brush");              // drag across the ideogram to zoom
 
@@ -134,16 +153,19 @@ export function createCircos(container, {
   let geom = null;
   const ring = buildRing(GRCH38);
 
-  let t = 0;                     // 0 = circle … 1 = the chosen chromosome flat
+  let t = 0;                     // 0 = circle … 1 = the chosen chromosome (or pair) flat
   let zoom = null;               // the chromosome being (or already) unrolled
+  let pair = null;               // OR two of them, [top, bottom], unrolled together
   let view = null;               // [lo, hi] of it on the flat line (all of it unless zoomed)
   let genes;                     // its gene table: undefined = loading, null = none
   let hoverKey = null;
   let selectedKey = null;
-  let wanted = { chrom: null, view: null };   // what the last draw() asked for
+  let wanted = { chrom: null, view: null, pair: null };   // what the last draw() asked for
 
   const fullView = (chrom) => [0, ring.get(chrom).length];
   const zoomedIn = () => zoom !== null && view !== null && !sameView(view, fullView(zoom));
+  const unrolled = () => (zoom ? [zoom] : pair ?? []);          // the chromosomes leaving the circle
+  const inPair = (bp) => pair !== null && pair.includes(bp.chrom);
 
   // ── c. the gene track (sv-gene-track.js): a gene click zooms to it
   const track = createGeneTrack(gTrack, {
@@ -169,12 +191,26 @@ export function createCircos(container, {
 
   // The unrolling chromosome now (at t) and once it's flat (t = 1),
   // both through the current view. Remade at the start of every frame.
+  // nowOf / flatOf hold the same by name, for one chromosome or a pair:
+  // each of a pair gets its own line (geom.pairY), the whole of it in view.
   let now = null;
   let flat = null;
+  const nowOf = new Map();
+  const flatOf = new Map();
   function placeZoom() {
-    if (!zoom) return;
-    now = unroller(ring.get(zoom), t, geom, view);
-    flat = unroller(ring.get(zoom), 1, geom, view);
+    nowOf.clear();
+    flatOf.clear();
+    if (zoom) {
+      now = unroller(ring.get(zoom), t, geom, view);
+      flat = unroller(ring.get(zoom), 1, geom, view);
+      nowOf.set(zoom, now);
+      flatOf.set(zoom, flat);
+    }
+    pair?.forEach((chrom, i) => {
+      const own = { ...geom, lineY: geom.pairY[i] };
+      nowOf.set(chrom, unroller(ring.get(chrom), t, own));
+      flatOf.set(chrom, unroller(ring.get(chrom), 1, own));
+    });
   }
 
   // How far below the line the arcs start: under the axis, and under
@@ -185,6 +221,7 @@ export function createCircos(container, {
   function linkPath(e) {
     const angles = [angleOf(ring.get(e.a.chrom), e.a.pos), angleOf(ring.get(e.b.chrom), e.b.pos)];
     const onCircle = circleControl(angles[0], angles[1], geom.r - LAYOUT.linkGap);
+    if (pair) return pairLinkPath(e, onCircle);
     const involved = zoom && (e.a.chrom === zoom || e.b.chrom === zoom);
 
     // ── a. not touching the unrolled chromosome: stays on the circle ─
@@ -215,6 +252,54 @@ export function createCircos(container, {
     return curvePath(p, lerpPoint(onCircle, flatC, t), q);
   }
 
+  // The curve for one event while a PAIR unrolls (top, bottom):
+  //
+  //    between the two       from under the top line's axis down to just
+  //                          above the bottom line's ideogram (a cubic)
+  //    within the top one    an arc ABOVE it  ┐ the outsides, so the
+  //    within the bottom one an arc BELOW it  ┘ middle is for the links
+  //    anything else         stays a chord (it fades out with the circle)
+  function pairLinkPath(e, onCircle) {
+    const [top, bottom] = pair;
+    const thick = LAYOUT.ideogram;
+    const gap = LAYOUT.linkGap;
+    // where a curve meets each line once flat: offsets as in circos-geometry.js
+    // (+ = up): under the top line's axis, over the bottom line's ideogram
+    const meet = { [top]: -LAYOUT.axisRoom, [bottom]: thick + gap };
+
+    // ── a. between the two chromosomes ──
+    if (!isIntra(e) && inPair(e.a) && inPair(e.b)) {
+      const [u, v] = e.a.chrom === top ? [e.a, e.b] : [e.b, e.a];
+      const p = nowOf.get(u.chrom)(u.pos - 1, lerp(-gap, meet[top], t));
+      const q = nowOf.get(v.chrom)(v.pos - 1, lerp(-gap, meet[bottom], t));
+      const [c1Circle, c2Circle] = quadAsCubic(p, onCircle, q);
+      const [c1Flat, c2Flat] = cubicControls(
+        flatOf.get(top)(u.pos - 1, meet[top]),
+        flatOf.get(bottom)(v.pos - 1, meet[bottom]),
+      );
+      return cubicPath(p, lerpPoint(c1Circle, c1Flat, t), lerpPoint(c2Circle, c2Flat, t), q);
+    }
+
+    // ── b. within one of them: an arc on its outside ──
+    if (isIntra(e) && inPair(e.a)) {
+      const up = e.a.chrom === top;
+      const outside = up ? thick + gap : -LAYOUT.axisRoom;
+      const place = nowOf.get(e.a.chrom);
+      const flatPlace = flatOf.get(e.a.chrom);
+      const p = place(e.a.pos - 1, lerp(-gap, outside, t));
+      const q = place(e.b.pos - 1, lerp(-gap, outside, t));
+      const flatC = lineControl(
+        flatPlace(e.a.pos - 1, outside), flatPlace(e.b.pos - 1, outside),
+        { lineWidth: geom.lineWidth, maxDepth: geom.pairDepth }, { up },
+      );
+      return curvePath(p, lerpPoint(onCircle, flatC, t), q);
+    }
+
+    // ── c. anything else: a chord, its ends following their chromosomes
+    const at = (bp) => (inPair(bp) ? nowOf.get(bp.chrom) : circlePlace(bp.chrom))(bp.pos - 1, -gap);
+    return curvePath(at(e.a), onCircle, at(e.b));
+  }
+
 
   // ───────────────────────────────────────────────────────────────
   //  4. One frame: put everything where t and the view say
@@ -227,14 +312,17 @@ export function createCircos(container, {
     clipped.attr("clip-path", flatNow && zoomedIn() ? `url(#${clipId})` : null);
 
     // ── b. the ideogram: only the moving chromosome needs new shapes
+    const leaving = unrolled();
     gIdeo.selectAll("g.chrom").each(function (c) {
       const g = d3.select(this);
-      const moving = c.name === zoom;
-      g.style("opacity", zoom && !moving ? 1 - t : 1)
-        .classed("inactive", zoom !== null && (!moving || t === 1));   // flat: the brush takes over
+      const moving = leaving.includes(c.name);
+      g.style("opacity", leaving.length && !moving ? 1 - t : 1)
+        //  clickable? Not when faded out. One flat chromosome: no, the
+        //  brush takes over. A flat PAIR: yes, a click unrolls just that one.
+        .classed("inactive", leaving.length > 0 && (!moving || (zoom !== null && t === 1)));
       if (!(moving || all)) return;
 
-      const place = moving ? now : circlePlace(c.name);
+      const place = moving ? nowOf.get(c.name) : circlePlace(c.name);
       const thick = LAYOUT.ideogram;
       g.selectAll("path.band").attr("d", (b) => {
         const inset = b.stain === "acen" ? thick * 0.25 : 0;     // centromeres pinched
@@ -243,10 +331,18 @@ export function createCircos(container, {
       g.select("path.outline").attr("d", bandPath(place, 0, c.length, 0, thick, c.length));
       g.select("path.chrom-hit").attr("d",
         bandPath(place, 0, c.length, -LAYOUT.linkGap, thick + LAYOUT.labelGap + 10, c.length));
-      const [x, y] = place(c.length / 2, thick + LAYOUT.labelGap);
+      //  the name: on the circle, outside its arc. One unrolled chromosome:
+      //  it fades (the headline names it). Each of a pair: it slides to
+      //  the left end of its line, so you can tell the two apart.
+      let [x, y] = place(c.length / 2, thick + LAYOUT.labelGap);
+      if (moving && pair) {
+        const onCircle = circlePlace(c.name)(c.length / 2, thick + LAYOUT.labelGap);
+        const atLine = [-geom.lineWidth / 2 - LAYOUT.pairLabel, nowOf.get(c.name)(0, thick / 2)[1]];
+        [x, y] = lerpPoint(onCircle, atLine, t);
+      }
       g.select("text.chrom-label")
         .attr("x", x).attr("y", y)
-        .style("opacity", moving ? 1 - t : 1);
+        .style("opacity", moving && !pair ? 1 - t : 1);
     });
 
     // ── c. the curves, and their invisible hover targets ─────────
@@ -255,15 +351,18 @@ export function createCircos(container, {
     gHits.selectAll("path.hit").attr("d", linkPath)
       .classed("inactive", (e) => fadeOf(e) < 0.5);
 
-    // ── d. the unrolled chromosome's axis and stem labels ────────
-    gTicks.style("opacity", t).style("display", zoom ? null : "none");
+    // ── d. the axis under each unrolled line, and the stem labels ─
+    const lines = zoom ? [{ chrom: zoom, view }] : (pair ?? []).map((c) => ({ chrom: c, view: fullView(c) }));
+    gTicks.style("opacity", t).style("display", lines.length ? null : "none");
     gStubLabels.style("opacity", t).style("display", zoom ? null : "none");
-    if (zoom && t > 0) {
-      drawAxis();
-      gTicks.selectAll("g.tick").attr("transform", (pos) => {
-        const [x, y] = now(pos, -4);
+    if (lines.length && t > 0) {
+      drawAxis(lines);
+      gTicks.selectAll("g.tick").attr("transform", (d) => {
+        const [x, y] = nowOf.get(d.chrom)(d.pos, -4);
         return `translate(${x},${y})`;
       });
+    }
+    if (zoom && t > 0) {
       drawStubLabels();
       gStubLabels.selectAll("text").attr("transform", (d) => {
         const [x, y] = now(d.pos, LAYOUT.ideogram + LAYOUT.stub + 4);
@@ -274,6 +373,7 @@ export function createCircos(container, {
     // ── e. the gene track, and the zoom (brush) and pan targets:
     //       all three only on the flat line ──────────────────────
     drawTrack();
+    drawMarks();
     gBrush.style("display", flatNow ? null : "none");
     gPan.style("display", flatNow ? null : "none");
   }
@@ -297,8 +397,44 @@ export function createCircos(container, {
     });
   }
 
+  // The pair view's "you are here": for the curve you're on (hovered,
+  // else clicked), a tick across the ideogram at each of its ends on
+  // the two lines, and the exact position beside it. Labels go on the
+  // INSIDE, between the lines: under the top one's axis, over the
+  // bottom one's ideogram.
+  function drawMarks() {
+    const focus = hoverKey ?? selectedKey;
+    const e = pair && t === 1 ? events.find((x) => x.key === focus) : null;
+    const ends = e && inPair(e.a) && inPair(e.b) ? [e.a, e.b] : [];
+    const marks = gMarks.selectAll("g.mark")
+      .data(ends.map((bp, i) => ({ ...bp, type: e.type, i })), (d) => d.i)
+      .join((enter) => {
+        const g = enter.append("g");
+        g.append("line");
+        g.append("text").attr("dy", "0.35em");
+        return g;
+      })
+      .attr("class", (d) => `mark sv-${d.type}`);
+
+    marks.each(function (d) {
+      const place = flatOf.get(d.chrom);
+      const isTop = d.chrom === pair[0];
+      const [x0, y0] = place(d.pos - 1, -3);
+      const [, y1] = place(d.pos - 1, LAYOUT.ideogram + 3);
+      const [, ty] = place(d.pos - 1, isTop ? -LAYOUT.axisRoom - 8 : LAYOUT.ideogram + LAYOUT.linkGap + 10);
+      const g = d3.select(this);
+      g.select("line").attr("x1", x0).attr("x2", x0).attr("y1", y0).attr("y2", y1);
+      // the label reads away from the nearer end of the line, so it stays on screen
+      g.select("text")
+        .attr("x", x0 + (x0 > 0 ? -6 : 6)).attr("y", ty)
+        .attr("text-anchor", x0 > 0 ? "end" : "start")
+        .text(formatPosition(d));
+    });
+  }
+
   // How visible an event is: curves away from the unrolled chromosome fade out
   function fadeOf(e) {
+    if (pair) return inPair(e.a) && inPair(e.b) ? 1 : 1 - t;     // between or within the two
     if (!zoom) return 1;
     return e.a.chrom === zoom || e.b.chrom === zoom ? 1 : 1 - t;
   }
@@ -379,7 +515,7 @@ export function createCircos(container, {
   // ── the whole sequence. Each call bumps `sequence`; an older one
   //    that wakes up after a newer one started stops right there.
   let sequence = 0;
-  async function goTo(chrom, goalView, animate) {
+  async function goTo({ chrom, view: goalView, pair: goalPair }, animate) {
     const mine = ++sequence;
     const stale = () => mine !== sequence;
 
@@ -388,6 +524,18 @@ export function createCircos(container, {
       if (zoomedIn() && (!(await tweenView(fullView(zoom), animate)) || stale())) return;
       if (!(await tweenT(0, animate)) || stale()) return;
       setZoom(null);
+    }
+    // a2. leaving a pair: roll both up
+    if (pair && !samePair(pair, goalPair)) {
+      if (!(await tweenT(0, animate)) || stale()) return;
+      setPair(null);
+    }
+
+    // b2. going to a pair: unroll both (always the whole of each)
+    if (goalPair) {
+      if (!pair) setPair(goalPair);
+      if (t !== 1) await tweenT(1, animate);
+      return;
     }
     if (!chrom) {
       if (t !== 0) await tweenT(0, animate);
@@ -401,6 +549,12 @@ export function createCircos(container, {
     // c. zoom to its view
     const goal = goalView ? clampView(goalView, ring.get(chrom).length) : fullView(chrom);
     if (!sameView(goal, view)) await tweenView(goal, animate);
+  }
+
+  // Change which two chromosomes unroll together (or none)
+  function setPair(chroms) {
+    pair = chroms;
+    frame({ all: true });
   }
 
   // Change which chromosome unrolls: its view resets to all of it, its
@@ -479,7 +633,7 @@ export function createCircos(container, {
     .on("end", () => {
       if (panStart && !sameView(view, panStart.view)) {
         view = view.map(Math.round);
-        wanted = { chrom: zoom, view };                        // already there: no move needed
+        wanted = { chrom: zoom, view, pair: null };            // already there: no move needed
         onView(view);
       }
       panStart = null;
@@ -499,6 +653,10 @@ export function createCircos(container, {
       lineWidth: size - 2 * LAYOUT.lineMargin,
       // the deepest arc (a whole-chromosome event) reaches the bottom
       maxDepth: size / 2 - LAYOUT.bottomRoom - (lineY + LAYOUT.axisRoom),
+      // two lines, the same distance above and below the centre; the
+      // deepest arc on either outside reaches the plot's edge
+      pairY: [-size * LAYOUT.pairLine, size * LAYOUT.pairLine],
+      pairDepth: size / 2 - LAYOUT.bottomRoom - size * LAYOUT.pairLine - LAYOUT.axisRoom,
     };
     circlePlacers.clear();
     svg.attr("width", size).attr("height", size).attr("viewBox", [-size / 2, -size / 2, size, size]);
@@ -577,15 +735,21 @@ export function createCircos(container, {
       .order();
   }
 
-  // ── the unrolled chromosome's axis (under the ideogram), for
-  //    whatever stretch is in view ────────────────────────────────
-  function drawAxis() {
-    // ticks stay 4% in from each end, so the clip never cuts a label in half
-    const inset = zoom ? (view[1] - view[0]) * 0.04 : 0;
-    const ticks = zoom ? d3.ticks(view[0] + inset, view[1] - inset, 8) : [];
-    const label = zoom ? tickFormat(view) : String;
+  // ── the axis under each unrolled line (one, or the pair's two),
+  //    for whatever stretch of it is in view ──────────────────────
+  //    lines: [{ chrom, view }]
+  function drawAxis(lines) {
+    const ticks = lines.flatMap(({ chrom, view: [lo, hi] }) => {
+      // ticks stay 4% in from each end, so the clip never cuts a label in half
+      const inset = (hi - lo) * 0.04;
+      const positions = d3.ticks(lo + inset, hi - inset, 8);
+      const label = tickFormat([lo, hi]);
+      return positions.map((pos, i) => ({
+        chrom, pos, text: `${label(pos)}${i === positions.length - 1 ? " Mb" : ""}`,
+      }));
+    });
     gTicks.selectAll("g.tick")
-      .data(ticks)
+      .data(ticks, (d) => `${d.chrom}:${d.pos}`)
       .join((enter) => {
         const g = enter.append("g").attr("class", "tick");
         g.append("line").attr("y2", 4);
@@ -593,7 +757,7 @@ export function createCircos(container, {
         return g;
       })
       .select("text")
-      .text((pos, i) => `${label(pos)}${i === ticks.length - 1 ? " Mb" : ""}`);
+      .text((d) => d.text);
   }
 
   // ── the partner chromosome at the top of each translocation's
@@ -644,6 +808,7 @@ export function createCircos(container, {
       .style("stroke-opacity", linkOpacity);
     gLinks.selectAll("path.focused, path.selected").raise();
     gTrack.selectAll("line.guide").classed("focused", (b) => b.key === focus);
+    drawMarks();
   }
 
 
@@ -651,7 +816,9 @@ export function createCircos(container, {
   //  9. The public draw()
   // ───────────────────────────────────────────────────────────────
   let first = true;
-  function draw(data, { chrom = null, view: goalView = null, selectedKey: sel = null, animate = false } = {}) {
+  function draw(data, {
+    chrom = null, view: goalView = null, pair: goalPair = null, selectedKey: sel = null, animate = false,
+  } = {}) {
     const resized = Math.min(container.clientWidth, LAYOUT.maxSize) !== size;
     const newBands = data.cytobands !== cytobands;
     events = data.events;
@@ -666,9 +833,10 @@ export function createCircos(container, {
 
     // A new destination starts the moves. The same one (a click on a
     // curve, a cohort change) leaves a running move alone.
-    if (first || resized || chrom !== wanted.chrom || !sameGoal(goalView, wanted.view)) {
-      wanted = { chrom, view: goalView };
-      goTo(chrom, goalView, animate && !first);
+    if (first || resized || chrom !== wanted.chrom || !sameGoal(goalView, wanted.view)
+        || !samePair(goalPair, wanted.pair)) {
+      wanted = { chrom, view: goalView, pair: goalPair };
+      goTo(wanted, animate && !first);
     }
     first = false;
   }

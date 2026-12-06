@@ -9,7 +9,9 @@
 //    an event is a curve between its two points, bowing toward the
 //    centre: a lot for far-apart points, a little for close ones.
 //
-//  UNROLLING ONE CHROMOSOME (a click on it)
+//  UNROLLING ONE CHROMOSOME (a click on it), or TWO (a click on a
+//  translocation's chord: they stack, one line above the other, by
+//  giving each its own lineY)
 //    The chosen arc straightens into a horizontal line across the
 //    plot. Every in-between moment is a real arc too, just a flatter
 //    one, so the motion reads as "the ring opens up":
@@ -161,8 +163,8 @@ export function unroller(segment, t, geom, view = [0, segment.length]) {
 //    the rim for close ones. So a long-range event dives through the
 //    middle, and a short one is a shallow loop just inside the ring.
 //
-//  ON THE LINE    c sits straight below the middle of p and q, twice
-//    as deep as the arc should be. The arc's depth grows with the
+//  ON THE LINE    c sits straight below the middle of p and q (or
+//    straight ABOVE, with { up: true }), twice as deep as the arc should be. The arc's depth grows with the
 //    distance between p and q to the power 0.4 (a gentler square root),
 //    up to `maxDepth` for the whole chromosome. Why not in proportion:
 //    most events are small next to a chromosome (a 500 kb deletion is
@@ -179,16 +181,41 @@ export function circleControl(angleA, angleB, r) {
   return polar(mid, r * 0.8 * (1 - delta / Math.PI));
 }
 
-export function lineControl(p, q, { lineWidth, maxDepth }) {
+export function lineControl(p, q, { lineWidth, maxDepth }, { up = false } = {}) {
   // zoomed in, an event can be far wider than the line: no deeper than maxDepth
   const share = Math.min(1, Math.abs(q[0] - p[0]) / lineWidth);
   const depth = Math.max(12, share ** 0.4 * maxDepth);
-  return [(p[0] + q[0]) / 2, Math.max(p[1], q[1]) + 2 * depth];
+  const x = (p[0] + q[0]) / 2;
+  return up ? [x, Math.min(p[1], q[1]) - 2 * depth] : [x, Math.max(p[1], q[1]) + 2 * depth];
 }
 
 // The SVG path text for p → (via c) → q
-export const curvePath = (p, c, q) =>
-  `M${p[0].toFixed(1)},${p[1].toFixed(1)}Q${c[0].toFixed(1)},${c[1].toFixed(1)} ${q[0].toFixed(1)},${q[1].toFixed(1)}`;
+const xy = (p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+export const curvePath = (p, c, q) => `M${xy(p)}Q${xy(c)} ${xy(q)}`;
+
+// ── Two unrolled chromosomes, one above the other ──────────────────
+//  A translocation between them runs from the top line down to the
+//  bottom one as a CUBIC curve (two control points, SVG's "C"): it
+//  leaves the top line straight down and arrives at the bottom line
+//  straight down, an S-bend when the two ends aren't lined up.
+//
+//      top line   ───────●──────────
+//                        │╲
+//                         ╲╲
+//                           ╲│
+//      bottom     ──────────●───────
+//
+//  Before it's flat it's a circle chord, a quadratic. A quadratic is a
+//  cubic too: its two controls sit 2/3 of the way from each end to the
+//  quadratic's one control. So the animation can slide the cubic's
+//  controls from there to their flat places, and t = 0 is exactly the
+//  circle's curve.
+export const quadAsCubic = (p, c, q) => [lerpPoint(p, c, 2 / 3), lerpPoint(q, c, 2 / 3)];
+export const cubicControls = (p, q) => {
+  const midY = (p[1] + q[1]) / 2;
+  return [[p[0], midY], [q[0], midY]];
+};
+export const cubicPath = (p, c1, c2, q) => `M${xy(p)}C${xy(c1)} ${xy(c2)} ${xy(q)}`;
 
 
 // ─────────────────────────────────────────────────────────────────
