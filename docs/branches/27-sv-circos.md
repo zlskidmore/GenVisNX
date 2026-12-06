@@ -20,7 +20,7 @@
 >   the ends are joined, and every carrier with its **split reads** (span the junction)
 >   and **read pairs** (encompass it). **Click** to keep it in the panel.
 > - **Click a chromosome** and its arc **unrolls** into a straight line. Events within
->   it hang below as **dotted** arcs. Translocations become solid stems above, labelled
+>   it hang below as solid arcs. Translocations become **dotted** stems above, labelled
 >   with the partner chromosome. Escape, the dropdown, or clicking it again rolls it back.
 > - The cohort filter, the pinned filter strip and the banner work as on every page.
 >
@@ -43,12 +43,12 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
 1. The headline says the most common translocation joins **chr9 and chr22**. The thick
    aqua curve from 9 to 22 is it. Hover it: the panel says **BCR–ABL1**, 8 samples, and
    lists each one's split reads and read pairs.
-2. Click **chr9** on the ring and watch it unroll. Below the line, a stack of dotted
+2. Click **chr9** on the ring and watch it unroll. Below the line, a stack of
    arcs sits at ~22 Mb: the **CDKN2A** deletions. Each one is a different size, so this
    is recurrence by *place*, not by one shared record. Above the line, the tallest stem
-   (labelled 22) is BCR–ABL1 again.
+   (dotted, labelled 22) is BCR–ABL1 again.
 3. Pick **chr21** from the dropdown. chr9 rolls back up, then chr21 unrolls. The thick
-   blue dotted arc is **TMPRSS2–ERG**, a ~3 Mb deletion.
+   blue arc is **TMPRSS2–ERG**, a ~3 Mb deletion.
 4. Pick **chr3**. One sample (S001) has ~30 events packed into 60–110 Mb: a
    **chromothripsis** pattern. Hover a few. They all name the same sample.
 5. Go to the Cohort page, keep **Subtype A** only, and come back. chr9–chr22 is now in
@@ -152,11 +152,11 @@ Small events get a visible hump, and long ones still reach deeper.
 ## 6. Known limitations
 
 - **Focal events are spikes.** On a 138 Mb line, a 500 kb deletion is ~2 px wide, so
-  its dotted arc is nearly vertical. The real fix is zooming inside the chromosome (the
+  its arc is nearly vertical. The real fix is zooming inside the chromosome (the
   stretch exercise above).
-- **I read "dotted" as *within the chromosome*.** That's what you wrote: in the unrolled
-  view, intra-chromosomal events are dotted, and translocations are solid stems. If you
-  meant the reverse, it's one function to flip (`setZoom` in `circos-plot.js`).
+- **Dotted = leaves the chromosome.** In the unrolled view, translocations are dotted
+  and events within the chromosome are solid (you chose this after a first version had
+  it the other way round). The rule is one line: `dotted` in `setZoom`, `circos-plot.js`.
 - **Only Manta's shapes are tested.** DELLY, GRIDSS and SvABA write the same ALT and
   MATEID forms, but their read-support fields have other names (DELLY: `DR`/`DV`,
   `RR`/`RV`). Those samples are still drawn, but with no read counts.

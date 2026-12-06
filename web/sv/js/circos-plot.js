@@ -12,11 +12,11 @@
 //
 //      click a chromosome: its arc UNROLLS into a straight line
 //
-//        chr22 chr14                     ← translocations: solid stems up,
-//          │    │                          named by the partner chromosome
+//        22   14                       ← translocations: DOTTED stems up,
+//          ┊    ┊                          named by the partner chromosome
 //      ▮▮▯▯▮▮▮▯▯▯▮▮▮▯▮▮▮▯▮▮▯▮▮▮           the ideogram
 //      0   20   40   60 Mb               the axis
-//        ╰┄┄╯  ╰┄┄┄┄┄┄┄╯                 ← events within it: DOTTED arcs below,
+//        ╰──╯  ╰───────╯                 ← events within it: solid arcs below,
 //                                          deeper the farther they reach
 //
 //  • Colour is the kind of event (sv-data.js TYPES); line WIDTH grows
@@ -271,14 +271,19 @@ export function createCircos(container, { onHover = () => {}, onSelect = () => {
     }
   }
 
-  // Change which chromosome unrolls: its curves go dotted, its axis
+  // Change which chromosome unrolls: its translocations go dotted, its axis
   // ticks and stem labels are made (they fade in with t)
   function setZoom(chrom) {
     zoom = chrom;
+    //  Which curves are dotted: the TRANSLOCATIONS of the unrolled
+    //  chromosome (one end here, the other elsewhere). Events within it
+    //  stay solid, so the chromosome's own story is the solid ink, and
+    //  "leaves this chromosome" reads as a broken line.
+    //
     //  Dots: a zero-length dash with a round cap is a dot as wide as the
     //  line. So a dotted line is drawn a little wider (a 1px dot is lost),
     //  and its gaps grow with the width, or thick lines would look solid.
-    const dotted = (e) => zoom !== null && e.a.chrom === zoom && e.b.chrom === zoom;
+    const dotted = (e) => zoom !== null && !isIntra(e) && (e.a.chrom === zoom || e.b.chrom === zoom);
     const dotWidth = (e) => Math.max(2.2, width(e.nSamples));
     gLinks.selectAll("path.link")
       .classed("dotted", dotted)

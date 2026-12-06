@@ -285,7 +285,7 @@ function renderText(sv, chrom) {
     // ── one chromosome, unrolled ──
     const s = chromSummary(sv.events, chrom);
     el.headline.innerHTML = `<strong>${chrom}</strong>: ${plural(s.intra.length, "event")} within the chromosome `
-      + `(dotted) and ${plural(s.inter.length, "translocation")} to others, `
+      + `and ${plural(s.inter.length, "translocation")} to others (dotted), `
       + `in <strong>${s.nSamples} of ${n}</strong> samples (${pct(s.nSamples)}%).`;
   } else if (sv.events.length === 0) {
     el.headline.textContent = `None of the ${n} samples has a structural variant.`;
@@ -320,7 +320,7 @@ function renderLegend(chrom) {
   };
   el.legend.replaceChildren(
     ...TYPES.map((t) => item(`sv-${t.id}`, t.label)),
-    ...(chrom ? [item("dotted", `Both ends on ${chrom}`)] : []),
+    ...(chrom ? [item("dotted", `From ${chrom} to another chromosome`)] : []),
   );
 }
 
