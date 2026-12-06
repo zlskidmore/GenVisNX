@@ -6,6 +6,9 @@ chr7	TEST	exon	401	500	.	+	.	ID=e2;Parent=T1a
 chr7	TEST	transcript	151	450	.	+	.	ID=T1b;Parent=G1;tag=basic,Ensembl_canonical
 chr7	TEST	exon	151	250	.	+	.	ID=e3;Parent=T1b
 chr7	TEST	exon	301	450	.	+	.	ID=e4;Parent=T1b
+chr7	TEST	CDS	201	250	.	+	0	ID=c1;Parent=T1b
+chr7	TEST	CDS	301	397	.	+	1	ID=c2;Parent=T1b
+chr7	TEST	stop_codon	398	400	.	+	0	ID=s1;Parent=T1b
 chr7	TEST	gene	1001	1300	.	-	.	ID=G2;gene_type=lncRNA;gene_name=BETA
 chr7	TEST	transcript	1001	1300	.	-	.	ID=T2;Parent=G2
 chr7	TEST	exon	1001	1300	.	-	.	ID=e5;Parent=T2

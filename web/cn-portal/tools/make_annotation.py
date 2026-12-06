@@ -10,7 +10,10 @@
 
      <out>/cytobands.json       every chromosome's bands (p36.33, q31.2, …)
      <out>/genes/<chrom>.json   the genes on one chromosome, with the
-                                exons of ONE transcript per gene
+                                exons of ONE transcript per gene, and
+                                where that transcript's protein is coded
+                                (its CDS: used by the mutation page's
+                                lollipop plot to draw UTRs thinner)
 
  FROM
    • a GTF or GFF3 gene annotation, e.g. GENCODE:
@@ -142,13 +145,18 @@ def read_annotation(path, keep_types):
       genes        gene_id → {chrom, start, end, strand, name, type}
       transcripts  transcript_id → {gene_id, canonical: bool}
       exons        transcript_id → [(start, end), ...]
+      cds          transcript_id → [(start, end), ...]   the coding pieces
+
+    CDS: GENCODE's CDS lines leave out the STOP codon (it codes no amino
+    acid), and lists it separately as stop_codon. We count both, so the
+    coding region ends after the stop, as genome browsers draw it.
 
     All coordinates already zero-based half-open.
     """
     fmt = detect_format(path)
     parse = parse_gff3_attributes if fmt == "gff3" else parse_gtf_attributes
 
-    genes, transcripts, exons = {}, {}, defaultdict(list)
+    genes, transcripts, exons, cds = {}, {}, defaultdict(list), defaultdict(list)
 
     with open_text(path) as handle:
         for line in handle:
@@ -190,14 +198,19 @@ def read_annotation(path, keep_types):
                 for transcript_id in (attrs.get("transcript_id") or attrs.get("Parent") or []):
                     exons[transcript_id].append((start0, end0))
 
-    return fmt, genes, transcripts, exons
+            elif feature in ("CDS", "start_codon", "stop_codon"):
+                # the coding pieces; linked to their transcript like exons
+                for transcript_id in (attrs.get("transcript_id") or attrs.get("Parent") or []):
+                    cds[transcript_id].append((start0, end0))
+
+    return fmt, genes, transcripts, exons, cds
 
 
 # ═════════════════════════════════════════════════════════════════
 #  4. One transcript per gene → columnar JSON per chromosome
 # ═════════════════════════════════════════════════════════════════
 def choose_transcripts(genes, transcripts, exons):
-    """gene_id → sorted exon list of its chosen transcript.
+    """gene_id → the ID of its chosen transcript.
 
     Canonical if tagged; otherwise the one whose exons cover the most bp."""
     by_gene = defaultdict(list)
@@ -212,22 +225,36 @@ def choose_transcripts(genes, transcripts, exons):
             best = canonical[0]
         else:
             best = max(ids, key=lambda t: sum(e - s for s, e in exons[t]))
-        chosen[gene_id] = sorted(exons[best])
+        chosen[gene_id] = best
     return chosen
 
 
-def genes_by_chrom(genes, chosen):
-    """chrom → { id, name, type, strand, start, end, exons } columns, sorted by start.
+def cds_span(pieces):
+    """[(start, end), ...] → [first coding base, end of the last), or None.
+
+    The span is enough to draw a gene: an exon base is coding if it's
+    inside the span, UTR if it's outside (exons cover the rest)."""
+    if not pieces:
+        return None
+    return [min(s for s, _ in pieces), max(e for _, e in pieces)]
+
+
+def genes_by_chrom(genes, chosen, exons, cds):
+    """chrom → { id, name, type, strand, start, end, transcript, exons, cds }
+    columns, sorted by start.
 
     exons[i] is FLAT: [start0, end0, start1, end1, ...] (half as many brackets
-    in the file, and easy to walk two at a time in JavaScript)."""
+    in the file, and easy to walk two at a time in JavaScript).
+    cds[i] is [start, end) of the coding region, or null for a gene that
+    codes no protein (an lncRNA, say)."""
     rows = defaultdict(list)
     for gene_id, g in genes.items():
         rows[g["chrom"]].append((g["start"], g["end"], gene_id, g))
 
     out = {}
     for chrom in CHROMS:
-        cols = {"id": [], "name": [], "type": [], "strand": [], "start": [], "end": [], "exons": []}
+        cols = {"id": [], "name": [], "type": [], "strand": [], "start": [], "end": [],
+                "transcript": [], "exons": [], "cds": []}
         for start, end, gene_id, g in sorted(rows.get(chrom, []), key=lambda r: (r[0], r[1], r[2])):
             cols["id"].append(gene_id)
             cols["name"].append(g["name"])
@@ -235,8 +262,12 @@ def genes_by_chrom(genes, chosen):
             cols["strand"].append(g["strand"])
             cols["start"].append(start)
             cols["end"].append(end)
+            transcript_id = chosen.get(gene_id)
+            cols["transcript"].append(transcript_id)
             # a gene with no exons listed is drawn as one block
-            cols["exons"].append([p for exon in chosen.get(gene_id, [(start, end)]) for p in exon])
+            gene_exons = sorted(exons[transcript_id]) if transcript_id else [(start, end)]
+            cols["exons"].append([p for exon in gene_exons for p in exon])
+            cols["cds"].append(cds_span(cds.get(transcript_id)) if transcript_id else None)
         out[chrom] = cols
     return out
 
@@ -290,9 +321,9 @@ def main(argv=None):
     out = Path(args.out)
     keep = None if args.types == "all" else set(args.types.split(","))
 
-    fmt, genes, transcripts, exons = read_annotation(args.gtf, keep)
+    fmt, genes, transcripts, exons, cds = read_annotation(args.gtf, keep)
     chosen = choose_transcripts(genes, transcripts, exons)
-    tables = genes_by_chrom(genes, chosen)
+    tables = genes_by_chrom(genes, chosen, exons, cds)
     for chrom, cols in tables.items():
         write_json(out / "genes" / f"{chrom}.json", cols)
     print(f"{fmt.upper()}: {len(genes):,} genes ({', '.join(sorted(keep)) if keep else 'all types'}) "

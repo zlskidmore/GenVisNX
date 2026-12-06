@@ -5,8 +5,12 @@
 //  IN    the text of a VCF that Ensembl VEP annotated (INFO/CSQ)
 //  OUT   {
 //          samples:   ["S003", "S007", …]        every sample column, in file order
-//          mutations: [ { sample, gene, classId, consequence, chrom, pos,
-//                         ref, alt, hgvsp }, … ]  one row per sample × allele
+//          variants:  [ { sample, gene, classId, group, consequence, chrom, pos,
+//                         ref, alt, hgvsp, proteinPosition, vaf, csq }, … ]
+//                     one row per sample × allele, EVERY passing call
+//                     (the lollipop plot draws them all)
+//          mutations: the variants that change the protein (classId not
+//                     null): what the oncoprint draws
 //          skipped:   { filtered, notCoding, noAnnotation }   counts, for the page's note
 //        }
 //
@@ -23,13 +27,15 @@
 //  WHAT COUNTS (the same rule everywhere on the page)
 //    • FILTER is PASS or "."               (filtered calls never count)
 //    • the sample's genotype has the allele (0/1, 1/1, 1|0, 1/2…)
-//    • the picked transcript's consequence is a plotted class
-//      (consequence.js); synonymous, intron… are counted in `skipped`
+//    • for the ONCOPRINT, also: the picked transcript's consequence is
+//      a plotted class (consequence.js). Synonymous, intron… are kept
+//      in `variants` for the lollipop plot, and counted in
+//      skipped.notCoding for the oncoprint's note.
 //
 //  PURE: no page, no fetch. Tested by  node --test web/mutation/test/
 // ═════════════════════════════════════════════════════════════════
 
-import { classify, severityRank } from "./consequence.js";
+import { classify, otherGroup, severityRank } from "./consequence.js";
 
 
 // ─────────────────────────────────────────────────────────────────
@@ -182,7 +188,27 @@ export function carriedAlleles(gt) {
 
 
 // ─────────────────────────────────────────────────────────────────
-//  7. One data line → its mutations
+//  6b. The variant allele fraction, from FORMAT/AD (when there is one)
+// ─────────────────────────────────────────────────────────────────
+//
+//  AD = reads supporting each allele: REF first, then each ALT.
+//
+//      AD 30,10      ALT 1 → 10 / (30 + 10) = 0.25
+//      AD 20,5,15    ALT 2 → 15 / 40        = 0.375
+//
+//  null when there's no AD, or no reads at all.
+// ─────────────────────────────────────────────────────────────────
+export function alleleFraction(ad, alleleNumber) {
+  if (!ad || ad === ".") return null;
+  const depths = ad.split(",").map(Number);
+  const total = depths.reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
+  const alt = depths[alleleNumber];
+  return total > 0 && Number.isFinite(alt) ? alt / total : null;
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  7. One data line → its variants
 // ─────────────────────────────────────────────────────────────────
 //
 //  `skipped` is updated in place, so the page can say how many calls
@@ -211,31 +237,39 @@ export function parseRecord(line, { samples, csqFields }, skipped) {
   const csqAlleles = vepAlleles(ref, alts);
   const annotations = alts.map((alt, k) => {
     const entry = pickEntry(entriesForAllele(entries, k + 1, csqAlleles[k]));
-    return entry ? { entry, classId: classify(entry.Consequence) } : null;
+    return entry
+      ? { entry, classId: classify(entry.Consequence), group: otherGroup(entry.Consequence) }
+      : null;
   });
 
-  // ── c. walk the samples; GT is wherever FORMAT says it is ────
-  const gtIndex = cols[COL.FORMAT].split(":").indexOf("GT");
+  // ── c. walk the samples; GT (and AD) are wherever FORMAT says ─
+  const format = cols[COL.FORMAT].split(":");
+  const gtIndex = format.indexOf("GT");
+  const adIndex = format.indexOf("AD");
   if (gtIndex === -1) return [];
 
-  const mutations = [];
+  const variants = [];
   for (let s = 0; s < samples.length; s++) {
-    const gt = cols[FIRST_SAMPLE + s]?.split(":")[gtIndex];
-    for (const n of carriedAlleles(gt)) {
+    const fields = cols[FIRST_SAMPLE + s]?.split(":") ?? [];
+    for (const n of carriedAlleles(fields[gtIndex])) {
       const note = annotations[n - 1];
       if (!note) { skipped.noAnnotation += 1; continue; }
-      if (note.classId === null) { skipped.notCoding += 1; continue; }
-      mutations.push({
+      if (note.classId === null) skipped.notCoding += 1;   // kept, but not in the oncoprint
+      variants.push({
         sample: samples[s],
         gene: note.entry.SYMBOL || note.entry.Gene || "(no symbol)",
-        classId: note.classId,
+        classId: note.classId,                      // null = doesn't change the protein…
+        group: note.group,                          // …and then this says what it is
         consequence: note.entry.Consequence,
         hgvsp: note.entry.HGVSp ?? "",
+        proteinPosition: note.entry.Protein_position ?? "",
+        vaf: adIndex === -1 ? null : alleleFraction(fields[adIndex], n),
+        csq: note.entry,                            // every VEP field (shared, not copied)
         chrom, pos, ref, alt: alts[n - 1],
       });
     }
   }
-  return mutations;
+  return variants;
 }
 
 
@@ -247,10 +281,12 @@ export function parseVcf(text) {
   const header = parseHeader(lines);
 
   const skipped = { filtered: 0, notCoding: 0, noAnnotation: 0 };
-  const mutations = [];
+  const variants = [];
   for (const line of lines) {
     if (!line || line.startsWith("#")) continue;       // header and blank lines
-    for (const m of parseRecord(line, header, skipped)) mutations.push(m);
+    for (const v of parseRecord(line, header, skipped)) variants.push(v);
   }
-  return { samples: header.samples, mutations, skipped };
+  //  The oncoprint's "mutations": only the protein-changing ones
+  const mutations = variants.filter((v) => v.classId !== null);
+  return { samples: header.samples, variants, mutations, skipped };
 }

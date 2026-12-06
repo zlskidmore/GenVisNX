@@ -20,6 +20,16 @@ python3 web/cn-portal/demo/make_demo.py
 python3 web/mutation/demo/make_demo.py
 ```
 
+The mutation demo places its variants on real gene structures, so it needs the gene files
+first (made once from the GTF in `data/annotation/`; the CN page's track uses them too):
+
+```bash
+python3 web/cn-portal/tools/make_annotation.py \
+    --gtf data/annotation/GRCh38/gencode.v50.basic.annotation.gtf.gz \
+    --cytobands data/annotation/GRCh38/cytoBand.hg38.txt.gz \
+    --out web/cn-portal/data/annotation/GRCh38
+```
+
 Then from `engine/`:
 
 ```bash

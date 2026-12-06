@@ -7,6 +7,7 @@ The two fixtures describe the SAME genes, once as GTF and once as GFF3,
 so both readers must give identical output.
 
   G1 ALPHA  protein_coding  1-based 101–500, two transcripts; T1b is canonical
+            and codes from 201 to the stop codon at 398–400
   G2 BETA   lncRNA          1-based 1001–1300, minus strand
   G3 GAMMA  pseudogene      left out by the default types
   G4 ALT    on an alt contig → left out (main chromosomes only)
@@ -49,6 +50,12 @@ class TestAnnotation(unittest.TestCase):
         genes, _ = run(DATA / "mini.gtf")
         # T1b (canonical) exons 151–250, 301–450 → [150,250) [300,450), flattened
         self.assertEqual(genes["exons"][0], [150, 250, 300, 450])
+
+    def test_cds_includes_the_stop_codon(self):
+        genes, _ = run(DATA / "mini.gtf")
+        # CDS 201–250 and 301–397, stop codon 398–400 → [200, 400)
+        self.assertEqual(genes["cds"], [[200, 400], None])          # BETA is an lncRNA: no CDS
+        self.assertEqual(genes["transcript"], ["T1b", "T2"])
 
     def test_gff3_gives_the_same_answer(self):
         self.assertEqual(ma.detect_format(DATA / "mini.gff3"), "gff3")

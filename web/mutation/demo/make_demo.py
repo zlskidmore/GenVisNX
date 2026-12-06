@@ -18,11 +18,24 @@
    so the cohort filter on the home page also narrows this page.
 
    NOTHING here is real data. Gene names are real so the plot reads
-   naturally, but every position, protein change and genotype is
-   made up. The planted pattern (see PLANTED) gives the oncoprint a
-   story to find.
+   naturally, but every genotype is made up. The planted pattern (see
+   PLANTED) gives the oncoprint a story to find.
+
+ POSITIONS FOLLOW THE REAL GENES (for the lollipop plot)
+   Each variant is placed on the gene's real structure, read from the
+   GTF-derived gene files (see PLACING, §2b): a missense in a coding
+   exon at its codon, a splice-site change at an exon's edge, an
+   intron variant in an intron. A few well-known hotspots (TP53 R175,
+   PIK3CA H1047, BRAF V600…) pile up, and TERT gets PROMOTER variants
+   only, so it never reaches the oncoprint but shows on the lollipop.
+   The REF bases are still made up (no reference genome is read).
 
  RUN IT (from the repository root; plain python3, no packages)
+       # once: the gene files (from the GTF in data/annotation/)
+       python3 web/cn-portal/tools/make_annotation.py \
+           --gtf data/annotation/GRCh38/gencode.v50.basic.annotation.gtf.gz \
+           --cytobands data/annotation/GRCh38/cytoBand.hg38.txt.gz \
+           --out web/cn-portal/data/annotation/GRCh38
        python3 web/mutation/demo/make_demo.py
 
  THE TRICKY CASES IT INCLUDES ON PURPOSE (so the parser is exercised)
@@ -32,11 +45,13 @@
    • several transcripts   a canonical one and a non-canonical one whose
                            consequence differs; only the canonical counts
    • filtered calls        FILTER = LowQual; never counted
-   • non-coding calls      synonymous / intron; read, but not plotted
+   • non-coding calls      synonymous / intron / UTR / promoter: not in the
+                           oncoprint, but below the gene in the lollipop plot
 ═══════════════════════════════════════════════════════════════════
 """
 
 import csv
+import json
 import random
 import zlib
 from pathlib import Path
@@ -49,6 +64,7 @@ ROOT = Path(__file__).resolve().parents[2]            # …/web
 COHORT_CSV = ROOT / "data" / "demo" / "cohort.csv"
 OUT_VCF = ROOT / "data" / "demo" / "mutations.vep.vcf"
 OUT_MANIFEST = ROOT / "data" / "demo" / "mut-manifest.tsv"
+GENE_FILES = ROOT / "cn-portal" / "data" / "annotation" / "GRCh38" / "genes"
 
 SEED = 7                 # same file every run
 N_SAMPLES = 160          # how many cohort samples were "sequenced"
@@ -61,6 +77,12 @@ CSQ_FIELDS = [
     "Allele", "Consequence", "IMPACT", "SYMBOL", "Gene", "Feature",
     "BIOTYPE", "CANONICAL", "HGVSp", "Protein_position",
 ]
+
+# Positions come from their OWN random stream (PLACING, §2b), so the
+# main stream, and with it who carries what, is the same as before
+# positions were made real.
+PLACE_SEED = SEED + 2
+NONCODING_SEED = SEED + 3
 
 
 # ─────────────────────────────────────────────────────────────────
@@ -143,6 +165,10 @@ CLASS_TO_SO = {
     "startlost":  "start_lost",
     "silent":     "synonymous_variant",
     "intron":     "intron_variant",
+    "splice_region": "splice_region_variant&intron_variant",
+    "utr5":       "5_prime_UTR_variant",
+    "utr3":       "3_prime_UTR_variant",
+    "upstream":   "upstream_gene_variant",
 }
 
 
@@ -201,7 +227,8 @@ def csq_entry(allele, cls, gene, canonical=True, hgvsp="", protein_pos=""):
     """One CSQ entry (one transcript), fields in CSQ_FIELDS order."""
     so = CLASS_TO_SO[cls]
     impact = {"missense": "MODERATE", "inframe": "MODERATE", "silent": "LOW",
-              "intron": "MODIFIER"}.get(cls, "HIGH")
+              "splice_region": "LOW", "intron": "MODIFIER", "utr5": "MODIFIER",
+              "utr3": "MODIFIER", "upstream": "MODIFIER"}.get(cls, "HIGH")
     # crc32 (not hash()) so the made-up IDs are the same every run
     transcript_number = zlib.crc32((gene + str(canonical)).encode()) % 10**11
     transcript = f"ENST{transcript_number:011d}"
@@ -215,10 +242,201 @@ def csq_entry(allele, cls, gene, canonical=True, hgvsp="", protein_pos=""):
 
 
 # ─────────────────────────────────────────────────────────────────
+#  2b. PLACING: a class + a protein position → a real genomic position
+# ─────────────────────────────────────────────────────────────────
+#
+#   The gene files hold ONE transcript per gene: its exons and its
+#   coding span (CDS), zero-based half-open. To find codon 175:
+#
+#     coding pieces, 5′ → 3′:   [exon 2 ∩ CDS] [exon 3 ∩ CDS] …
+#     coding base number i:     (175 − 1) × 3 + (0, 1 or 2)
+#     walk the pieces until i falls inside one; on the − strand,
+#     count from each piece's RIGHT end (the gene reads right to left)
+# ─────────────────────────────────────────────────────────────────
+
+# Well-known hotspots: (protein position, reference amino acid, new one).
+# A missense hit in these genes lands on one of them this often.
+HOTSPOTS = {
+    "TP53":   (0.5, [(175, "R", "H"), (248, "R", "Q"), (273, "R", "H"), (245, "G", "S"), (282, "R", "W")]),
+    "PIK3CA": (0.6, [(1047, "H", "R"), (545, "E", "K"), (542, "E", "K")]),
+    "BRAF":   (0.7, [(600, "V", "E")]),
+    "IDH1":   (0.9, [(132, "R", "H")]),
+    "CTNNB1": (0.6, [(33, "D", "Y"), (37, "S", "F"), (41, "T", "A"), (45, "S", "F")]),
+    "SF3B1":  (0.6, [(700, "K", "E")]),
+    "NRAS":   (0.7, [(61, "Q", "R")]),
+    "EGFR":   (0.6, [(858, "L", "R")]),
+    "FBXW7":  (0.5, [(465, "R", "H"), (505, "R", "C")]),
+    "ERBB2":  (0.5, [(310, "S", "F")]),
+}
+
+# TERT promoter: the classic NON-coding hotspots (GRCh38, + strand bases).
+TERT_PROMOTER = [(1295113, "G", "A", 0.12), (1295135, "G", "A", 0.05)]
+
+
+def load_models(names):
+    """gene name → {chrom, start, end, strand, exons [(s, e)…], cds (s, e) or None}."""
+    if not GENE_FILES.exists():
+        raise SystemExit(f"No gene files in {GENE_FILES.relative_to(ROOT.parent)}.\n"
+                         "Make them first (see RUN IT at the top of this file).")
+    wanted, models = set(names), {}
+    for path in sorted(GENE_FILES.glob("chr*.json")):
+        table = json.loads(path.read_text())
+        for i, name in enumerate(table["name"]):
+            if name in wanted and name not in models:
+                flat = table["exons"][i]
+                models[name] = {
+                    "chrom": path.stem, "start": table["start"][i], "end": table["end"][i],
+                    "strand": table["strand"][i],
+                    "exons": sorted(zip(flat[0::2], flat[1::2])),
+                    "cds": table.get("cds", [None] * len(table["name"]))[i],
+                }
+    missing = wanted - set(models)
+    if missing:
+        raise SystemExit(f"Not in the gene files: {', '.join(sorted(missing))}")
+    if any(m["cds"] is None for m in models.values()):  # every demo gene codes a protein
+        raise SystemExit("The gene files have no CDS: re-run make_annotation.py (it writes one now).")
+    return models
+
+
+def coding_pieces(model):
+    """The exon ∩ CDS pieces, in 5′ → 3′ order."""
+    c0, c1 = model["cds"]
+    pieces = [(max(s, c0), min(e, c1)) for s, e in model["exons"] if min(e, c1) > max(s, c0)]
+    return pieces if model["strand"] == "+" else pieces[::-1]
+
+
+def protein_length(model):
+    """Amino acids, not counting the stop codon."""
+    return sum(e - s for s, e in coding_pieces(model)) // 3 - 1
+
+
+def coding_base(model, i):
+    """Coding base number i (0 = the A of ATG) → zero-based genome position."""
+    for s, e in coding_pieces(model):
+        if i < e - s:
+            return s + i if model["strand"] == "+" else e - 1 - i
+        i -= e - s
+    raise ValueError("past the end of the CDS")
+
+
+def introns(model):
+    """[(s, e), …] between consecutive exons."""
+    ex = model["exons"]
+    return [(ex[k][1], ex[k + 1][0]) for k in range(len(ex) - 1) if ex[k + 1][0] > ex[k][1]]
+
+
+def utr_pieces(model, which):
+    """The 5′ or 3′ UTR pieces of the exons."""
+    c0, c1 = model["cds"]
+    left = [(s, min(e, c0)) for s, e in model["exons"] if s < c0]
+    right = [(max(s, c1), e) for s, e in model["exons"] if e > c1]
+    five, three = (left, right) if model["strand"] == "+" else (right, left)
+    return five if which == "utr5" else three
+
+
+class Placer:
+    """Turns (gene, class, protein position) into (POS, REF, ALT, …).
+
+    Uses its own random stream, and remembers the REF base it gave each
+    position, so two samples hit at the same base always agree on it."""
+
+    def __init__(self, models, seed):
+        self.models = models
+        self.rng = random.Random(seed)
+        self.ref_at = {}                   # (chrom, pos) → REF base
+        self.hot_alleles = {}              # (gene, ppos) → (REF, ALT)
+        self.aa_at = {}                    # (gene, ppos) → reference amino acid
+
+    # ── small helpers ────────────────────────────────────────────
+    def snv(self, chrom, pos, alt=None):
+        """REF and ALT for an SNV at pos (1-based), REF fixed per position."""
+        ref = self.ref_at.setdefault((chrom, pos), self.rng.choice(BASES))
+        alt = alt or self.rng.choice([b for b in BASES if b != ref])
+        return ref, alt
+
+    def ref_aa(self, gene, ppos):
+        return self.aa_at.setdefault((gene, ppos), self.rng.choice(AA))
+
+    def in_range(self, s, e):
+        """A random zero-based position in [s, e)."""
+        return self.rng.randrange(s, e)
+
+    # ── the main job ─────────────────────────────────────────────
+    def place(self, gene, cls, ppos, alleles, hgvsp):
+        """Returns (pos, ref, alt, csq_allele, hgvsp, ppos), POS 1-based as in a VCF.
+
+        `alleles` and `hgvsp` are what the main stream drew; indels keep
+        their alleles (only the position changes), SNVs get a REF that
+        agrees with any earlier call at the same base."""
+        m = self.models[gene]
+        chrom = m["chrom"]
+        ref, alt, csq_allele = alleles
+        coding = cls in ("missense", "nonsense", "frameshift", "inframe", "silent", "startlost")
+
+        if coding:
+            n_aa = protein_length(m)
+            ppos = 1 if cls == "startlost" else 1 + (ppos - 1) % n_aa
+            nt = self.rng.randrange(3)
+
+            # a hotspot? (missense only)
+            p_hot, spots = HOTSPOTS.get(gene, (0, []))
+            if cls == "missense" and spots and self.rng.random() < p_hot:
+                ppos, aa_from, aa_to = self.rng.choice(spots)
+                nt = 1                                     # every carrier: the same base
+                pos = coding_base(m, (ppos - 1) * 3 + nt) + 1
+                ref, alt = self.hot_alleles.setdefault((gene, ppos), self.snv(chrom, pos))
+                self.ref_at[(chrom, pos)] = ref
+                return pos, ref, alt, alt, f"p.{aa_from}{ppos}{aa_to}", ppos
+
+            pos0 = coding_base(m, (ppos - 1) * 3 + nt)
+            hgvsp = self.protein(gene, cls, ppos, hgvsp)
+        elif cls == "splice":
+            s, e = self.rng.choice(introns(m))
+            pos0 = self.rng.choice([s, s + 1, e - 2, e - 1])   # the first / last 2 intron bases
+        elif cls == "splice_region":
+            s, e = self.rng.choice(introns(m))
+            pos0 = self.rng.choice([s + self.rng.randint(2, 7), e - 1 - self.rng.randint(2, 7)])
+        elif cls == "intron":
+            spans = introns(m)
+            s, e = self.rng.choices(spans, [b - a for a, b in spans])[0]
+            pos0 = self.in_range(s + 10, e - 10) if e - s > 30 else self.in_range(s, e)
+        elif cls in ("utr5", "utr3"):
+            pieces = utr_pieces(m, cls)
+            s, e = self.rng.choices(pieces, [b - a for a, b in pieces])[0]
+            pos0 = self.in_range(s, e)
+        elif cls == "upstream":
+            pos0 = (self.in_range(m["start"] - 1500, m["start"]) if m["strand"] == "+"
+                    else self.in_range(m["end"], m["end"] + 1500))
+        else:
+            raise ValueError(cls)
+
+        # ── SNVs: REF per position; indels: POS is the padding base before ─
+        if len(ref) == 1 and len(alt) == 1:
+            pos = pos0 + 1
+            ref, alt = self.snv(chrom, pos)
+            csq_allele = alt
+        else:
+            pos = pos0                                     # 1-based padding base = pos0
+        return pos, ref, alt, csq_allele, hgvsp, ppos
+
+    def protein(self, gene, cls, ppos, hgvsp):
+        """The HGVSp again, now with this codon's own reference amino acid."""
+        if not hgvsp or cls == "startlost":
+            return hgvsp
+        a = self.ref_aa(gene, ppos)
+        tail = {"missense": None, "nonsense": "*", "frameshift": "fs", "inframe": "del", "silent": "="}[cls]
+        if tail is None:
+            tail = self.rng.choice([x for x in AA if x != a])
+        return f"p.{a}{ppos}{tail}"
+
+
+# ─────────────────────────────────────────────────────────────────
 #  3. Build the whole callset
 # ─────────────────────────────────────────────────────────────────
 def main():
     rng = random.Random(SEED)
+    models = load_models([d[0] for d in DRIVERS] + [p[0] for p in PASSENGERS] + ["TERT"])
+    placer = Placer(models, PLACE_SEED)
 
     # ── a. the sequenced samples: a fixed random subset, in sheet order ─
     cohort = read_cohort()
@@ -260,7 +478,10 @@ def main():
             if gene == "KRAS":
                 has_kras.add(name)
                 alt, change = rng.choice([("T", "p.G12D"), ("A", "p.G12V")])
-                add(chrom, base, kras_ref, alt, alt, "missense", gene, name, change, 12)
+                # codon 12, its middle base (c.35): KRAS is on the − strand,
+                # so the coding G is a C on the + strand, as kras_ref says
+                kras_pos = coding_base(models["KRAS"], 11 * 3 + 1) + 1
+                add(chrom, kras_pos, kras_ref, alt, alt, "missense", gene, name, change, 12)
                 continue
             cls = pick_class(rng, style)
             ppos = rng.randint(20, 900)
@@ -272,6 +493,9 @@ def main():
             extra = None
             if gene == "TP53" and rng.random() < 0.25:
                 extra = ("intron", False)
+            # the main stream has spoken; now put it somewhere real
+            pos, ref, alt, csq_allele, hgvsp, ppos = placer.place(
+                gene, cls, ppos, (ref, alt, csq_allele), hgvsp)
             add(chrom, pos, ref, alt, csq_allele, cls, gene, name, hgvsp, ppos, extra_csq=extra)
 
     # ── d. passengers: a few per sample, many in the hypermutated ─
@@ -283,16 +507,46 @@ def main():
                               [10, 1, 1, 4, 3])[0]
             ppos = rng.randint(20, 3000)
             ref, alt, csq_allele = alleles_for(rng, cls)
-            add(chrom, base + rng.randint(0, 200000), ref, alt, csq_allele, cls, gene, name,
-                protein_change(rng, cls, ppos), ppos if cls not in ("intron",) else "")
+            rng.randint(0, 200000)                     # (the old made-up offset: drawn, so the stream stays the same)
+            pos, ref, alt, csq_allele, hgvsp, ppos = placer.place(
+                gene, cls, ppos, (ref, alt, csq_allele), protein_change(rng, cls, ppos))
+            add(chrom, pos, ref, alt, csq_allele, cls, gene, name, hgvsp,
+                ppos if cls not in ("intron",) else "")
 
     # ── e. a few FILTERED calls in driver genes (must never be counted) ─
     for _ in range(12):
         gene, chrom, base, *_ = rng.choice(DRIVERS)
         ref, alt, csq_allele = alleles_for(rng, "missense")
         ppos = rng.randint(20, 900)
-        add(chrom, base + 50000 + rng.randint(0, 1000), ref, alt, csq_allele, "missense",
-            gene, rng.choice(names), protein_change(rng, "missense", ppos), ppos, flt="LowQual")
+        rng.randint(0, 1000)                           # (the old made-up offset)
+        hgvsp = protein_change(rng, "missense", ppos)
+        pos, ref, alt, csq_allele, hgvsp, ppos = placer.place(
+            gene, "missense", ppos, (ref, alt, csq_allele), hgvsp)
+        add(chrom, pos, ref, alt, csq_allele, "missense",
+            gene, rng.choice(names), hgvsp, ppos, flt="LowQual")
+
+    # ── e2. NON-CODING calls in the driver genes, and TERT's promoter ─
+    #        Their own random stream, after everything above, so the
+    #        oncoprint (which never shows them) is exactly as before.
+    nrng = random.Random(NONCODING_SEED)
+    rates = [("intron", 0.04), ("silent", 0.02), ("utr3", 0.012), ("utr5", 0.006),
+             ("upstream", 0.008), ("splice_region", 0.008)]
+    for gene, chrom, *_ in DRIVERS:
+        for name in names:
+            for cls, rate in rates:
+                if nrng.random() >= rate:
+                    continue
+                ppos = nrng.randint(1, 3000)
+                ref, alt, csq_allele = alleles_for(nrng, cls)
+                hgvsp = protein_change(nrng, cls, ppos)
+                pos, ref, alt, csq_allele, hgvsp, ppos = placer.place(
+                    gene, cls, ppos, (ref, alt, csq_allele), hgvsp)
+                add(chrom, pos, ref, alt, csq_allele, cls, gene, name, hgvsp,
+                    ppos if cls == "silent" else "")
+    for name in names:
+        for pos, ref, alt, rate in TERT_PROMOTER:
+            if nrng.random() < rate:
+                add("chr5", pos, ref, alt, alt, "upstream", "TERT", name, "", "")
 
     write_vcf(records, names, rng)
     print(f"wrote {OUT_VCF.relative_to(ROOT.parent)}: {len(records)} records × {len(names)} samples")

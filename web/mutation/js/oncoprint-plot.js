@@ -18,9 +18,13 @@
 //  • both bar charts are STACKED by class, in legend order
 //
 //  USE IT
-//      const plot = createOncoprint(container);
+//      const plot = createOncoprint(container, { onGeneClick });
 //      plot.draw(oncoprint)                      first drawing, a resize: no animation
 //      plot.draw(oncoprint, { animate: true })   a new cohort: everything MOVES there
+//      plot.draw(oncoprint, { selectedGene })    that gene's label is marked
+//
+//  CLICKING A GENE (its label, its row, or its bar) calls
+//  onGeneClick("TP53"): the page opens that gene's lollipop plot.
 //
 //  Colours: CSS classes .mut-missense etc. → var(--mut-1)… (index.html),
 //  so dark mode needs no JavaScript.
@@ -129,7 +133,7 @@ function describeClasses(byClass) {
 // ─────────────────────────────────────────────────────────────────
 //  3. The plot
 // ─────────────────────────────────────────────────────────────────
-export function createOncoprint(container) {
+export function createOncoprint(container, { onGeneClick = null } = {}) {
   // ── a. the tooltip: one <div> that follows the pointer ───────
   const tooltip = document.createElement("div");
   tooltip.className = "tooltip";
@@ -181,7 +185,7 @@ export function createOncoprint(container) {
   // ═══════════════════════════════════════════════════════════════
   //  draw(): join the new oncoprint onto what's on screen
   // ═══════════════════════════════════════════════════════════════
-  function draw(op, { animate = false } = {}) {
+  function draw(op, { animate = false, selectedGene = null } = {}) {
     const motion = animate && !reducedMotion();
     const L = LAYOUT;
     const nSamples = op.samples.length;
@@ -366,6 +370,7 @@ export function createOncoprint(container) {
         (exit) => leave(exit),
       );
     labelRows.select("text.gene").attr("x", L.labelW - 6);
+    labelRows.classed("selected", (g) => g.gene === selectedGene);     // its lollipop is open
     labelRows.select("text.pct").text((g) => `${Math.round((100 * g.nSamples) / Math.max(1, nSamples))}%`);
     move(labelRows, "rows", start.rows, TIME.rows)
       .attr("transform", (g) => `translate(0,${y(g.gene) + L.rowH / 2})`)
@@ -447,6 +452,9 @@ export function createOncoprint(container) {
     //    thing is to throw them away and make them again for the
     //    new layout.
     hitLayer.selectAll("*").remove();
+    hitLayer.classed("clickable", !!onGeneClick);
+    const clickHint = onGeneClick ? `<br><span class="muted">Click: this gene's lollipop plot</span>` : "";
+    const openGene = (gene) => { hideTooltip(); onGeneClick?.(gene); };
 
     // ── the top bars: one target per column, the full panel height ─
     hitLayer.append("g").selectAll("rect").data(op.samples).join("rect")
@@ -478,9 +486,13 @@ export function createOncoprint(container) {
               + `${m.hgvsp ? ` <strong>${m.hgvsp}</strong>` : ""}`
               + `<br><span class="muted">${m.chrom}:${m.pos} ${m.ref}>${m.alt}</span>`).join("<br>")
           : `<span class="muted">No coding mutation</span>`;
-        showTooltip(event, `<strong>${s}</strong> · <em>${g.gene}</em><br>${body}`);
+        showTooltip(event, `<strong>${s}</strong> · <em>${g.gene}</em><br>${body}${clickHint}`);
       })
-      .on("pointerleave", () => { highlight(null, null); hideTooltip(); });
+      .on("pointerleave", () => { highlight(null, null); hideTooltip(); })
+      .on("click", (event) => {
+        const g = op.genes[Math.floor((d3.pointer(event)[1] - gridTop) / L.rowH)];
+        if (g) openGene(g.gene);
+      });
 
     // ── the right bars: one target per gene row ──────────────────
     hitLayer.append("g").selectAll("rect").data(op.genes).join("rect")
@@ -492,9 +504,27 @@ export function createOncoprint(container) {
         const pct = Math.round((100 * g.nSamples) / nSamples);
         showTooltip(event, `<em><strong>${g.gene}</strong></em><br>`
           + `mutated in ${g.nSamples} of ${nSamples} samples (${pct}%)<br>`
-          + `${g.nMutations} mutation${g.nMutations === 1 ? "" : "s"}:<br>${describeClasses(g.byClass)}`);
+          + `${g.nMutations} mutation${g.nMutations === 1 ? "" : "s"}:<br>${describeClasses(g.byClass)}${clickHint}`);
       })
-      .on("pointerleave", () => { highlight(null, null); hideTooltip(); });
+      .on("pointerleave", () => { highlight(null, null); hideTooltip(); })
+      .on("click", (event, g) => openGene(g.gene));
+
+    // ── the gene labels: one target per row, a real button for the
+    //    keyboard too (Tab to it, Enter opens the lollipop plot) ──
+    hitLayer.append("g").selectAll("rect").data(op.genes).join("rect")
+      .attr("class", "hit gene-hit")
+      .attr("x", 0).attr("width", L.labelW).attr("y", (g) => y(g.gene)).attr("height", L.rowH)
+      .attr("tabindex", onGeneClick ? 0 : null).attr("role", onGeneClick ? "button" : null)
+      .attr("aria-label", (g) => `${g.gene}: open its lollipop plot`)
+      .on("pointermove", (event, g) => {
+        highlight(null, g.gene);
+        showTooltip(event, `<em><strong>${g.gene}</strong></em>${clickHint}`);
+      })
+      .on("pointerleave", () => { highlight(null, null); hideTooltip(); })
+      .on("click", (event, g) => openGene(g.gene))
+      .on("keydown", (event, g) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openGene(g.gene); }
+      });
 
 
     // ─────────────────────────────────────────────────────────────

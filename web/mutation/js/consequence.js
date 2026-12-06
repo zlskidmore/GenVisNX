@@ -19,6 +19,10 @@
 //  ONE ENTRY CAN HAVE SEVERAL TERMS joined by "&". We keep the most
 //  severe one (SEVERITY below), like VEP's own "most severe consequence".
 //
+//  NOT PROTEIN-CHANGING (§5): the oncoprint leaves these out, but the
+//  lollipop plot draws them BELOW its gene (intron, UTR, promoter…),
+//  so they get their own, coarser groups.
+//
 //  Everything here is PURE (no page, no fetch): node --test web/mutation/test/
 // ═════════════════════════════════════════════════════════════════
 
@@ -103,4 +107,60 @@ export function classify(consequence) {
   if (!consequence) return null;
   const classes = consequence.split("&").map((term) => TERM_TO_CLASS[term] ?? null);
   return mostSevere(classes);
+}
+
+
+
+// ─────────────────────────────────────────────────────────────────
+//  5. The variants classify() says null to: "other" groups
+// ─────────────────────────────────────────────────────────────────
+//
+//  The lollipop plot shows every variant in a gene's region. Those
+//  that don't change the protein hang BELOW the gene, in one neutral
+//  colour: WHERE they sit (intron line, UTR block, promoter) already
+//  says most of what kind they are. The group names the rest, in the
+//  tooltip and the side panel.
+//
+//      SO term(s)                                     group
+//      ───────────────────────────────────────────    ─────────────────
+//      synonymous_variant, stop_retained_variant…     Synonymous
+//      splice_region_variant, splice_donor_5th_base…  Splice region
+//      5_prime_UTR_variant, 3_prime_UTR_variant       UTR
+//      intron_variant                                 Intron
+//      upstream_gene_variant, downstream_gene_variant Up/downstream
+//      anything else                                  Other non-coding
+//
+//  Order = precedence: "splice_region_variant&intron_variant" is a
+//  splice-region variant (closer to the exon is the more telling term).
+// ─────────────────────────────────────────────────────────────────
+export const OTHER_GROUPS = [
+  { id: "synonymous", label: "Synonymous",
+    terms: ["synonymous_variant", "stop_retained_variant", "start_retained_variant"] },
+  { id: "splice_region", label: "Splice region",
+    terms: ["splice_region_variant", "splice_donor_5th_base_variant", "splice_donor_region_variant",
+            "splice_polypyrimidine_tract_variant"] },
+  { id: "utr", label: "UTR",
+    terms: ["5_prime_UTR_variant", "3_prime_UTR_variant"] },
+  { id: "intron", label: "Intron",
+    terms: ["intron_variant"] },
+  { id: "flank", label: "Up/downstream",
+    terms: ["upstream_gene_variant", "downstream_gene_variant"] },
+  { id: "other", label: "Other non-coding", terms: [] },
+];
+
+export const OTHER_BY_ID = Object.fromEntries(OTHER_GROUPS.map((g) => [g.id, g]));
+
+//  "splice_region_variant&intron_variant"  →  "splice_region"
+//  "missense_variant"                      →  null  (classify() handles it)
+export function otherGroup(consequence) {
+  if (classify(consequence) !== null) return null;
+  const terms = (consequence ?? "").split("&");
+  const group = OTHER_GROUPS.find((g) => g.terms.some((t) => terms.includes(t)));
+  return (group ?? OTHER_BY_ID.other).id;
+}
+
+//  A readable consequence: "splice_region_variant&intron_variant"
+//  → "splice region variant, intron variant"
+export function prettyConsequence(consequence) {
+  return (consequence ?? "").split("&").map((t) => t.replaceAll("_", " ")).join(", ");
 }
