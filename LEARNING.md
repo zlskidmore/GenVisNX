@@ -98,6 +98,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `style/palette` | [docs/branches/20-style-palette.md](docs/branches/20-style-palette.md) | ready for review (built on the one above). Website palette in Sass, light + dark |
 | `style/type-icons` | [docs/branches/21-type-icons.md](docs/branches/21-type-icons.md) | ready for review (built on the one above). Playfair + Inter, Font Awesome nav icons, page title rule |
 | `web/cohort-sections` | [docs/branches/22-cohort-sections.md](docs/branches/22-cohort-sections.md) | ready for review (built on the one above). Elbow section heading; Cohort page in three sections |
+| `web/analysis-sections` | [docs/branches/23-analysis-sections.md](docs/branches/23-analysis-sections.md) | ready for review (built on the one above). Section headings on Copy number and Mutations |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 

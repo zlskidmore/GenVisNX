@@ -150,6 +150,16 @@
   <!-- ── Pinned filters (shared/filter-strip.js): change the cohort here ─ -->
   <div id="filter-strip" hidden></div>
 
+  <!-- ══ One section: the oncoprint and its linked bars ═════════
+         The three plots (mutations per sample on top, the matrix,
+         mutations per gene on the right) are ONE figure drawn in one
+         SVG, so they stay aligned; the heading sits above all of it.
+         No .section-body wrapper: the figure keeps the full width. ══ -->
+  <section class="page-section" aria-labelledby="oncoprint-title">
+  <header class="section-head">
+    <h2 id="oncoprint-title">Oncoprint</h2>
+  </header>
+
   <!-- ── Controls ───────────────────────────────────────────── -->
   <div class="controls">
     <label class="file-button">
@@ -165,6 +175,7 @@
   <div id="chart" role="img"
        aria-label="Oncoprint: samples across, the most recurrent genes down, each cell coloured by mutation class, with bars for mutations per sample (top) and per gene (right)"></div>
   <p id="note" class="note"></p>
+  </section>
 </main>
 
 <script type="module" src="js/main.js"></script>

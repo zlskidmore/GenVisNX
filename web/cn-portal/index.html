@@ -16,7 +16,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Copy-number recurrence · GenVisNX</title>
+  <title>Copy number · GenVisNX</title>
 
   <!-- fonts and icons: the same ones the website loads -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -41,6 +41,9 @@
     .muted { color: var(--ink-2); }
 
     /* (The "Filtered view" banner is shared: shared/app.css §5) */
+
+    /* ── Sample profile: hidden until a chromosome is open ────── */
+    .profile-section:has(#evidence-header:empty) { display: none; }
 
     /* ── Controls: one row above the chart ───────────────────── */
     .controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 10px; }
@@ -271,7 +274,7 @@
 <main>
   <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
   <header class="page-head">
-    <h1>Copy-number recurrence</h1>
+    <h1>Copy number</h1>
     <p class="subtitle">
       <span id="cohort-name">Loading…</span>
       <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
@@ -283,6 +286,17 @@
 
   <!-- ── Pinned filters (shared/filter-strip.js): change the cohort here ─ -->
   <div id="filter-strip" hidden></div>
+
+  <!-- ══ Two sections, each opened by the shared section heading
+         (elbow · title · rule; shared/app.css "section heading").
+         No .section-body wrapper here: the plots keep the page's
+         full width. ══ -->
+
+  <!-- ══ Section 1: the whole cohort ══════════════════════════ -->
+  <section class="page-section" aria-labelledby="recurrence-title">
+  <header class="section-head">
+    <h2 id="recurrence-title">Cohort recurrence</h2>
+  </header>
 
   <!-- ── Controls ───────────────────────────────────────────── -->
   <div class="controls">
@@ -325,6 +339,30 @@
     <aside id="samples-readout" class="readout" aria-live="polite" hidden></aside>
   </div>
 
+  <!-- ── Table view of the recurrence plot ───────────────────── -->
+  <details>
+    <summary>Show as a table</summary>
+    <table id="peaks">
+      <caption></caption>
+      <thead>
+        <tr><th>Chromosome</th><th>Peak gain</th><th>where</th><th>Peak loss</th><th>where</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </details>
+  </section>
+
+  <!-- ══ Section 2: one sample ═════════════════════════════════
+         Shown only when there's something to show: on the genome view
+         main.js leaves #evidence-header empty, and the CSS rule
+         ".profile-section:has(#evidence-header:empty)" hides the whole
+         section, heading included. On a chromosome the header says
+         "Click a sample's row…", so the heading appears with it. ══ -->
+  <section class="page-section profile-section" aria-labelledby="profile-title">
+  <header class="section-head">
+    <h2 id="profile-title">Sample profile</h2>
+  </header>
+
   <!-- ── 3. One sample's log2 evidence | the bin under the pointer (log2-panel.js) ── -->
   <div class="viz">
     <div class="viz-main">
@@ -334,6 +372,8 @@
     </div>
     <aside id="evidence-readout" class="readout" aria-live="polite" hidden></aside>
   </div>
+
+  </section>
 
   <!-- ══ Help pop-ups: one per panel, opened by its "?" button ══════
          Plain HTML so the words are easy to edit. main.js fills in the
@@ -417,17 +457,6 @@
     </ul>
   </div>
 
-  <!-- ── Table view ─────────────────────────────────────────── -->
-  <details>
-    <summary>Show as a table</summary>
-    <table id="peaks">
-      <caption></caption>
-      <thead>
-        <tr><th>Chromosome</th><th>Peak gain</th><th>where</th><th>Peak loss</th><th>where</th></tr>
-      </thead>
-      <tbody></tbody>
-    </table>
-  </details>
 </main>
 
 <script type="module" src="js/main.js"></script>
