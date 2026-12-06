@@ -27,7 +27,7 @@
 // ═════════════════════════════════════════════════════════════════
 
 import { parseSvVcf } from "./sv-vcf.js";
-import { buildSvView, chromSummary, TYPES } from "./sv-data.js";
+import { buildSvView, chromSummary, eventWindow, TYPES } from "./sv-data.js";
 import { createCircos } from "./circos-plot.js";
 import { clampView } from "./circos-geometry.js";
 import { createGeneLookup } from "./breakpoint-genes.js";
@@ -78,8 +78,11 @@ const plot = createCircos(el.chart, {
     renderPanel();
   },
   onSelect: (event) => {
-    selectedKey = event.key === selectedKey ? null : event.key;   // a second click lets go
+    const letGo = event.key === selectedKey;                       // a second click lets go
+    selectedKey = letGo ? null : event.key;
     redrawSelection();
+    // In the unrolled view, a click also zooms to the event (zoomToEvent, §5c)
+    if (!letGo) zoomToEvent(event);
   },
   onChrom: (chrom) => setHash({ chrom: chrom === chromFromHash() ? null : chrom, win: null }),
   onView: (view) => setHash({ win: view }),
@@ -422,6 +425,17 @@ function zoomToBreakpoint(bp, gene) {
     ? [gene.start - (gene.end - gene.start) * 0.08 - 500, gene.end + (gene.end - gene.start) * 0.08 + 500]
     : [base - 50_000, base + 50_000];
   setHash({ chrom: bp.chrom, win: clampView(view, length) });
+}
+
+//  Clicking a curve on the UNROLLED chromosome zooms to it: both
+//  breakpoints in view if it stays on this chromosome, or 100 kb around
+//  the one end here if it's a translocation (sv-data.js §3b). On the
+//  whole-genome circle a click only pins it: there's no line to zoom.
+function zoomToEvent(event) {
+  const chrom = chromFromHash();
+  if (!chrom) return;
+  const bounds = eventWindow(event, chrom);
+  if (bounds) setHash({ win: clampView(bounds, CHROM_BY_NAME.get(chrom).length) });
 }
 
 //  Words for a sample in the panel: the values of your PINNED category

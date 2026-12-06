@@ -23,7 +23,8 @@
 >   it hang below as solid arcs. Translocations become **dotted** stems above, labelled
 >   with the partner chromosome. Escape, the dropdown, or the Whole genome button rolls
   it back.
-- **Zoom into the unrolled line** (drag across the ideogram, drag empty space to pan).
+- **Zoom into the unrolled line** (drag across the ideogram, drag empty space to pan,
+  or **click a curve** to zoom to its two ends; a translocation zooms to the end here).
   Below ~20 Mb the **genes** rise in under the axis, from the same GTF-derived files as
   the Copy number page. Below ~2 kb per pixel each gene shows its **exons**, numbered
   5′ → 3′. Each breakpoint drops a thin guide line, so you can see which exons sit on
@@ -71,6 +72,9 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
 8. Drag across the ideogram to zoom further, drag the empty space beside the arcs to
    pan, and try **Zoom out** and **Whole chromosome**. The URL gains `win=lo-hi`; reload
    and you land on the same window. Click a gene's bar to zoom to that gene.
+   Click a curve: an arc within the chromosome zooms to both its ends (plus 10% each
+   side), and a dotted stem zooms to 100 kb around its end here. Clicking it again lets
+   go of the pin but keeps the zoom.
 9. Pick **chr2** and hover the solid arc from ~29 Mb to ~42 Mb: the **EML4–ALK**
    inversion. Press each magnifier in turn: the panel reads "EML4 exons 1–13 → ALK
    exons 20–29".
@@ -78,7 +82,7 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
 If you made the demo before this commit, make it again: the planted fusions moved into
 real introns, so the old VCF names no exons.
 
-Tests: `node --test web/` (160) and `cd engine && uv run pytest tests/test_cohort.py` (31).
+Tests: `node --test web/` (161) and `cd engine && uv run pytest tests/test_cohort.py` (31).
 
 ---
 
@@ -88,7 +92,7 @@ Tests: `node --test web/` (160) and `cd engine && uv run pytest tests/test_cohor
 |---|---|---|
 | 1 | `web/sv/demo/make_demo.py` | §5: the four BND ALT shapes. §6: one event becomes one or **two** records. What `PR` and `SR` mean |
 | 2 | `web/sv/js/sv-vcf.js` | §3: skipping the mate. §4: reading `N[chr9:100[` into a partner and a join. §5: who carries it |
-| 3 | `web/sv/js/sv-data.js` | §2: narrowing to the cohort keeps only in-cohort carriers. §4: `fusionName`, the most intricate rule here |
+| 3 | `web/sv/js/sv-data.js` | §2: narrowing to the cohort keeps only in-cohort carriers. §3b: `eventWindow`, the window a click zooms to. §4: `fusionName`, the most intricate rule here |
 | 4 | `web/sv/js/circos-geometry.js` | §3 `unroller`: one function for the circle, the line, and every frame between. §4: the Bézier control point |
 | 5 | `web/sv/js/circos-plot.js` | §4 `frame()`: everything is recomputed from `t`. §5: roll up, then unroll. §7: `linkOpacity` |
 | 6 | `web/sv/js/breakpoint-genes.js` | One-based vs zero-based, and "upstream" depending on strand |

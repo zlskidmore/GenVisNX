@@ -10,6 +10,7 @@
 //
 //  Also here, so the plot and the panel can't disagree:
 //    §1  TYPES         the four kinds of event, their names and order
+//    §3b eventWindow   the zoom window that frames one event
 //    §4  fusionName    which gene comes first in a fusion, if any
 //    §5  formatting    sizes ("3.1 Mb") and positions ("chr9:130,854,000")
 //
@@ -123,6 +124,38 @@ export function chromSummary(events, chrom) {
   const inter = events.filter((e) => !isIntra(e) && (e.a.chrom === chrom || e.b.chrom === chrom));
   const samples = new Set([...intra, ...inter].flatMap((e) => e.carriers.map((c) => c.sample)));
   return { intra, inter, nSamples: samples.size };
+}
+
+
+// ─────────────────────────────────────────────────────────────────
+//  3b. The window that frames one event on one chromosome
+// ─────────────────────────────────────────────────────────────────
+//
+//  Clicking a curve in the unrolled view zooms to it. Which window?
+//
+//    both ends here (a deletion, say)   from one breakpoint to the other,
+//                                       plus 10% of the span each side
+//                                       (at least 1 kb) so the ends aren't
+//                                       on the very edge
+//    one end here (a translocation)     100 kb around that breakpoint:
+//                                       the far end is on another chromosome
+//    no end here                        null
+//
+//  Returns [lo, hi] ZERO-based, like every view window (VCF positions
+//  are one-based, hence the − 1). Not yet clamped to the chromosome:
+//  main.js does that with clampView.
+// ─────────────────────────────────────────────────────────────────
+export const SINGLE_END_HALF_WIDTH = 50_000;
+
+export function eventWindow(event, chrom) {
+  const here = [event.a, event.b].filter((bp) => bp.chrom === chrom).map((bp) => bp.pos - 1);
+  if (here.length === 0) return null;
+  if (here.length === 1) return [here[0] - SINGLE_END_HALF_WIDTH, here[0] + SINGLE_END_HALF_WIDTH];
+
+  const lo = Math.min(...here);
+  const hi = Math.max(...here);
+  const pad = Math.max(1_000, (hi - lo) * 0.1);
+  return [lo - pad, hi + pad];
 }
 
 

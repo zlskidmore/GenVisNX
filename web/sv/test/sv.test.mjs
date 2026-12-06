@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { normalizeChrom } from "../js/genome.js";
 import { parseBndAlt, parseSvVcf, readCarriers } from "../js/sv-vcf.js";
-import { buildSvView, chromSummary, formatSize, fusionName } from "../js/sv-data.js";
+import { buildSvView, chromSummary, eventWindow, formatSize, fusionName } from "../js/sv-data.js";
 import { angleOf, buildRing, clampView, MIN_VIEW_BP, polar, unroller } from "../js/circos-geometry.js";
 import { genesAt, keptExons, numberedExons, regionInGene } from "../js/breakpoint-genes.js";
 import { GRCH38 } from "../js/genome.js";
@@ -159,6 +159,20 @@ test("fusionName: the 5′ partner comes first", () => {
   const odd = fusionName("3to5", { name: "X", strand: "+" }, { name: "Y", strand: "-" });
   assert.equal(odd.inFrame, false);
   assert.equal(fusionName("3to5", null, { name: "Y", strand: "-" }), null);
+});
+
+test("eventWindow: the zoom window that frames a clicked event", () => {
+  // a 100 kb deletion on chr9: both ends, plus 10% each side (zero-based)
+  const del = { a: { chrom: "chr9", pos: 1_000_001 }, b: { chrom: "chr9", pos: 1_100_001 } };
+  assert.deepEqual(eventWindow(del, "chr9"), [990_000, 1_110_000]);
+  // a tiny one still gets 1 kb each side
+  const small = { a: { chrom: "chr9", pos: 5_001 }, b: { chrom: "chr9", pos: 5_201 } };
+  assert.deepEqual(eventWindow(small, "chr9"), [4_000, 6_200]);
+  // a translocation: 50 kb either side of the end on THIS chromosome
+  const bnd = { a: { chrom: "chr9", pos: 130_840_001 }, b: { chrom: "chr22", pos: 23_291_001 } };
+  assert.deepEqual(eventWindow(bnd, "chr22"), [23_241_000, 23_341_000]);
+  // no end here
+  assert.equal(eventWindow(bnd, "chr1"), null);
 });
 
 test("formatSize", () => {
