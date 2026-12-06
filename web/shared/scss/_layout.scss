@@ -38,7 +38,8 @@ body.app {
 .app-nav-brand {
   display: block;
   margin: 0 8px 18px;
-  font-weight: 700; font-size: 16px;
+  font-family: $font-heading;                     /* the wordmark: Playfair */
+  font-weight: 700; font-size: $size-wordmark; line-height: 1.1;
   color: var(--accent); text-decoration: none;   /* brand colour */
 }
 
@@ -51,15 +52,20 @@ body.app {
 }
 .app-nav-list { list-style: none; margin: 0; padding: 0; }
 
-/* ── one link; the current page is marked with a bar + bold ── */
+/* ── one link; the current page is marked with a bar + bold ──
+      Each link is  [icon] Label . The icon is a Font Awesome <i>
+      (see nav.js); a fixed width keeps every label lined up even
+      though the icons themselves are different widths. ────────── */
 .app-nav-link {
-  display: block;
+  display: flex; gap: 9px; align-items: center;
   padding: 5px 8px;
   border-left: 3px solid transparent;
   border-radius: 0 6px 6px 0;
   color: var(--ink-2); text-decoration: none;
 }
 .app-nav-link:hover { color: var(--ink); background: var(--surface); }
+.app-nav-icon { width: 16px; text-align: center; font-size: 13px; color: var(--ink-3); }
+.app-nav-link[aria-current="page"] .app-nav-icon { color: var(--accent); }
 .app-nav-link[aria-current="page"] {
   color: var(--ink); font-weight: 600;
   border-left-color: var(--accent);   /* brand colour marks "you are here" */
@@ -81,9 +87,9 @@ body.app {
     padding: 10px 12px;
     border-right: none; border-bottom: 1px solid var(--rule);
   }
-  .app-nav-brand { margin: 0 8px 0 0; }
+  .app-nav-brand { margin: 0 8px 0 0; font-size: 22px; }
   .app-nav-heading { display: none; }
-  .app-nav-list { display: flex; gap: 4px; }
+  .app-nav-list { display: flex; flex-wrap: wrap; gap: 4px; }
   .app-nav-link { border-left: none; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; }
   .app-nav-link[aria-current="page"] { border-bottom-color: var(--accent); }
 }

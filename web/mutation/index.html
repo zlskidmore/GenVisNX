@@ -19,6 +19,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mutations · GenVisNX</title>
 
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
   <!-- shared colours, sidebar and page frame; this page's own styles follow -->
   <link rel="stylesheet" href="../shared/app.css">
 
@@ -62,13 +68,7 @@
        2. Page layout (same pattern as the CN page)
        ═════════════════════════════════════════════════════════════ */
     main { max-width: 1400px; margin: 0 auto; padding: 24px 20px 48px; }
-    h1 { font-size: 22px; margin: 0 0 2px; }
-    .subtitle { color: var(--ink-2); margin: 0 0 18px; }
-    .badge {
-      display: inline-block; margin-left: 6px; padding: 0 7px;
-      border: 1px solid var(--rule); border-radius: 10px;
-      font-size: 12px; color: var(--ink-2); vertical-align: 2px;
-    }
+    /* page title, subtitle and badge: shared (app.css, typography) */
     .muted { color: var(--ink-2); }
     .error { color: var(--ink); font-weight: 600; }
 
@@ -135,12 +135,14 @@
 <nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
 
 <main>
-  <!-- ── Title ──────────────────────────────────────────────── -->
-  <h1>Mutations</h1>
-  <p class="subtitle">
-    <span id="source">Loading…</span>
-    <span class="badge">VEP-annotated VCF</span>
-  </p>
+  <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
+  <header class="page-head">
+    <h1>Mutations</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">VEP-annotated VCF</span>
+    </p>
+  </header>
 
   <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
   <div id="cohort-banner" hidden></div>

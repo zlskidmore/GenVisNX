@@ -97,3 +97,21 @@ $gain-light: #ec4647;   // copy-number gain, light mode
 $loss-light: #257de0;   // copy-number loss, light mode
 $gain-dark: #eb6263;    // copy-number gain, dark mode
 $loss-dark: #338ced;    // copy-number loss, dark mode
+
+// ---------------------------------------------
+// Fonts
+//
+// The same two families as the website (its _variables.scss), loaded
+// from Google Fonts by a <link> in each page's <head>:
+//   Playfair Display 700   the wordmark, page titles, section headings
+//   Inter 400 / 600        everything else: nav, filters, tables, plots
+// The names after the first are fallbacks, used if the fonts can't
+// load (no internet, say).
+// ---------------------------------------------
+$font-base: 'Inter', 'Helvetica Neue', Arial, sans-serif;
+$font-heading: 'Playfair Display', Georgia, serif;
+
+// Type sizes (desktop; _layout.scss shrinks some on narrow screens)
+$size-wordmark: 26px;        // "GenVisNX" in the sidebar
+$size-page-title: 32px;      // "Cohort", "Mutations" ...
+$size-section-title: 21px;   // "Filter samples", "Samples" ...

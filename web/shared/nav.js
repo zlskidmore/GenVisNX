@@ -34,6 +34,25 @@ import { APP_ROOT, cohortTextFromHash, hashWithCohortText, loadCohort } from "./
 
 
 // ─────────────────────────────────────────────────────────────────
+//  0. Icons (Font Awesome 6, the same set the website uses)
+// ─────────────────────────────────────────────────────────────────
+//
+//  Each page loads Font Awesome's stylesheet in its <head>; an icon is
+//  then just <i class="fa-solid fa-dna"></i>. Browse the free icons at
+//  https://fontawesome.com/search?ic=free
+//
+//  Keyed by module id (from cohort.json). A module not listed here gets
+//  the generic cube, so a new module still has an icon.
+// ─────────────────────────────────────────────────────────────────
+const ICONS = {
+  home: "fa-users",               // the cohort: a group of people
+  cn: "fa-chart-column",          // copy number: the recurrence bars
+  mut: "fa-dna",                  // mutations
+};
+const DEFAULT_ICON = "fa-cube";
+
+
+// ─────────────────────────────────────────────────────────────────
 //  1. Draw the sidebar
 // ─────────────────────────────────────────────────────────────────
 //
@@ -53,10 +72,15 @@ export function renderNav(container, current, modules, cohortText = "") {
 
   // ── one link; aria-current tells screen readers (and the CSS)
   //    which page you're on ────────────────────────────────────
-  const link = (href, label, isCurrent) => {
+  //    The icon is decoration (aria-hidden): the label says it all.
+  const link = (href, label, isCurrent, id) => {
+    const icon = document.createElement("i");
+    icon.className = `fa-solid ${ICONS[id] ?? DEFAULT_ICON} app-nav-icon`;
+    icon.setAttribute("aria-hidden", "true");
+
     const a = document.createElement("a");
     a.href = href;
-    a.textContent = label;
+    a.append(icon, label);
     a.className = "app-nav-link";
     if (isCurrent) a.setAttribute("aria-current", "page");
     return a;
@@ -69,7 +93,7 @@ export function renderNav(container, current, modules, cohortText = "") {
   brand.textContent = "GenVisNX";
 
   // ── the home page ────────────────────────────────────────────
-  const cohortLink = link(home, "Cohort", current === "home");
+  const cohortLink = link(home, "Cohort", current === "home", "home");
 
   // ── the modules ──────────────────────────────────────────────
   const heading = document.createElement("p");
@@ -80,7 +104,7 @@ export function renderNav(container, current, modules, cohortText = "") {
   list.className = "app-nav-list";
   for (const module of modules) {
     const item = document.createElement("li");
-    item.append(link(withCohort(module.href), module.label, current === module.id));
+    item.append(link(withCohort(module.href), module.label, current === module.id, module.id));
     list.append(item);
   }
 

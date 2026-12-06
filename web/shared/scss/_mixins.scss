@@ -31,6 +31,8 @@
 //   --heading     page titles (h1, h2)
 //   --link        links, and --link-hover under the mouse
 //   --focus       the keyboard focus ring
+//   --title-rule-start / --title-rule-end
+//                 the two ends of the gradient line under a page title
 //   --gain/--loss copy-number data (see _variables.scss)
 // ---------------------------------------------
 
@@ -53,6 +55,11 @@
   --link:       #{$Dark_Copper};
   --link-hover: #{$obsidian-violet};
   --focus:      #{$obsidian-violet};
+
+  // The page-title rule: violet fading into brass, the same pair as
+  // the right half of the website's header gradient.
+  --title-rule-start: #{$obsidian-violet};
+  --title-rule-end:   #{$oxidized-brass};
 
   --gain:       #{$gain-light};
   --loss:       #{$loss-light};
@@ -77,6 +84,10 @@
   // so the lighter Soft_Copper takes its place here.
   --link-hover: #{$Soft_Copper};
   --focus:      #{$oxidized-brass};
+
+  // Violet disappears on gunmetal, so dark mode runs bronze → brass.
+  --title-rule-start: #{$antique-bronze};
+  --title-rule-end:   #{$oxidized-brass};
 
   --gain:       #{$gain-dark};
   --loss:       #{$loss-dark};

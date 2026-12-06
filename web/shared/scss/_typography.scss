@@ -11,13 +11,57 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--ink);
-  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 15px/1.45 $font-base;   /* Inter: nav, filters, tables, plot labels */
 }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* ── titles and links: the two places the brand colours show ── */
+/* ── titles: Playfair Display, the website's heading face ──── */
 h1, h2 { color: var(--heading); }
+h1 { font-family: $font-heading; font-weight: 700; }
+
+/* Form controls don't inherit the page's font by default, so
+   buttons and dropdowns would stay in the system font without this. */
+button, select, input { font-family: inherit; }
 
 a { color: var(--link); }
 a:hover { color: var(--link-hover); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The page title: title, a subtitle, then a gradient rule
+      Every page opens with the same block:
+
+        Cohort                                  ← h1, Playfair 32px
+        Synthetic demo cohort  [synthetic data] ← .subtitle
+        ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ← ::after, violet → brass
+
+      <header class="page-head">
+        <h1>Cohort</h1>
+        <p class="subtitle">…</p>
+      </header>
+
+      The rule is drawn by CSS (::after), so it is pure decoration:
+      screen readers never see it.
+   ═════════════════════════════════════════════════════════════════ */
+.page-head { margin: 0 0 22px; }
+.page-head h1 {
+  margin: 0;
+  font-size: $size-page-title; line-height: 1.15;
+}
+.page-head .subtitle { margin: 2px 0 0; color: var(--ink-2); }
+
+.page-head::after {
+  content: "";
+  display: block;
+  height: 4px; margin-top: 12px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--title-rule-start), var(--title-rule-end));
+}
+
+/* ── the small pill after a subtitle ("synthetic data") ─────── */
+.badge {
+  display: inline-block; margin-left: 6px; padding: 0 7px;
+  border: 1px solid var(--rule); border-radius: 10px;
+  font-size: 12px; color: var(--ink-2); vertical-align: 2px;
+}

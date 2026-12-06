@@ -96,6 +96,7 @@ git switch main && git merge --no-ff cn/records   # accept it
 | `web/pinned-filters` | [docs/branches/18-pinned-filters.md](docs/branches/18-pinned-filters.md) | ready for review (built on the one above). Pin filters to every module page |
 | `mut/oncoprint-transitions` | [docs/branches/19-oncoprint-transitions.md](docs/branches/19-oncoprint-transitions.md) | ready for review (built on the one above). Staged, cascading D3 transitions |
 | `style/palette` | [docs/branches/20-style-palette.md](docs/branches/20-style-palette.md) | ready for review (built on the one above). Website palette in Sass, light + dark |
+| `style/type-icons` | [docs/branches/21-type-icons.md](docs/branches/21-type-icons.md) | ready for review (built on the one above). Playfair + Inter, Font Awesome nav icons, page title rule |
 | `cn/exact-recurrence` | – | later: real counts from the engine |
 | `cn/cnvkit-reader` | – | later |
 
