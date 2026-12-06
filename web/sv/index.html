@@ -124,7 +124,7 @@
     svg.circos .guide { stroke: var(--sv); stroke-width: 1; stroke-opacity: 0.45; pointer-events: none; }
     svg.circos .guide.focused { stroke-width: 2; stroke-opacity: 1; }
 
-    /* the zoom buttons beside the chromosome picker */
+    /* Whole genome and the zoom buttons: shown only while a chromosome is unrolled */
     .zoom-buttons { display: inline-flex; gap: 6px; }
     .small-button {
       font: inherit; font-size: 13px; color: var(--ink-2); background: var(--surface);
@@ -214,9 +214,12 @@
       Open a VCF…
       <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
     </label>
-    <select id="chrom" aria-label="Unroll a chromosome"></select>
-    <!-- zooming the unrolled chromosome (drag across its ideogram to zoom in) -->
+    <!-- only while a chromosome is unrolled: back to the circle, and
+         zooming the line (drag across its ideogram to zoom in) -->
     <span class="zoom-buttons">
+      <button id="whole-genome" type="button" class="small-button" hidden>
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Whole genome
+      </button>
       <button id="zoom-out" type="button" class="small-button" hidden>Zoom out</button>
       <button id="zoom-all" type="button" class="small-button" hidden>Whole chromosome</button>
     </span>

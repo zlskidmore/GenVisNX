@@ -21,16 +21,16 @@
 >   and **read pairs** (encompass it). **Click** to keep it in the panel.
 > - **Click a chromosome** and its arc **unrolls** into a straight line. Events within
 >   it hang below as solid arcs. Translocations become **dotted** stems above, labelled
->   with the partner chromosome. Escape, the dropdown, or the Whole genome button rolls
-  it back.
-- **Zoom into the unrolled line** (drag across the ideogram, drag empty space to pan,
-  or **click a curve** to zoom to its two ends; a translocation zooms to the end here).
-  Below ~20 Mb the **genes** rise in under the axis, from the same GTF-derived files as
-  the Copy number page. Below ~2 kb per pixel each gene shows its **exons**, numbered
-  5′ → 3′. Each breakpoint drops a thin guide line, so you can see which exons sit on
-  either side of a break. The panel says where each break falls ("ALK (−), intron 19 of
-  29") and which exons a fusion would splice together ("EML4 exons 1–13 → ALK exons
-  20–29").
+>   with the partner chromosome. The **← Whole genome** button (or Escape) rolls it
+>   back. There's no chromosome dropdown: you pick one on the ring itself.
+> - **Zoom into the unrolled line** (drag across the ideogram, drag empty space to pan,
+>   or **click a curve** to zoom to its two ends; a translocation zooms to the end here).
+>   Below ~20 Mb the **genes** rise in under the axis, from the same GTF-derived files as
+>   the Copy number page. Below ~2 kb per pixel each gene shows its **exons**, numbered
+>   5′ → 3′. Each breakpoint drops a thin guide line, so you can see which exons sit on
+>   either side of a break. The panel says where each break falls ("ALK (−), intron 19 of
+>   29") and which exons a fusion would splice together ("EML4 exons 1–13 → ALK exons
+>   20–29").
 > - The cohort filter, the pinned filter strip and the banner work as on every page.
 >
 > Built on `docs/readme`.
@@ -56,9 +56,9 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
    arcs sits at ~22 Mb: the **CDKN2A** deletions. Each one is a different size, so this
    is recurrence by *place*, not by one shared record. Above the line, the tallest stem
    (dotted, labelled 22) is BCR–ABL1 again.
-3. Pick **chr21** from the dropdown. chr9 rolls back up, then chr21 unrolls. The thick
+3. Press **← Whole genome**, then click **chr21**. chr9 rolls back up, then chr21 unrolls. The thick
    blue arc is **TMPRSS2–ERG**, a ~3 Mb deletion.
-4. Pick **chr3**. One sample (S283) has ~30 events packed into 60–110 Mb: a
+4. Go back and click **chr3**. One sample (S283) has ~30 events packed into 60–110 Mb: a
    **chromothripsis** pattern. Hover a few. They all name the same sample.
 5. Go to the Cohort page, keep **Subtype A** only, and come back. chr9–chr22 is now in
    28% of samples (vs 16% overall). Try Subtype B and chr21.
@@ -75,7 +75,7 @@ Open http://localhost:8000/sv/ (Cmd-Shift-R).
    Click a curve: an arc within the chromosome zooms to both its ends (plus 10% each
    side), and a dotted stem zooms to 100 kb around its end here. Clicking it again lets
    go of the pin but keeps the zoom.
-9. Pick **chr2** and hover the solid arc from ~29 Mb to ~42 Mb: the **EML4–ALK**
+9. Go back, click **chr2**, and hover the solid arc from ~29 Mb to ~42 Mb: the **EML4–ALK**
    inversion. Press each magnifier in turn: the panel reads "EML4 exons 1–13 → ALK
    exons 20–29".
 
@@ -223,7 +223,7 @@ Small events get a visible hump, and long ones still reach deeper.
   where it goes. Hover it: the panel says.
 - **No wheel zoom.** Drag to zoom, drag to pan, or use the buttons.
 - **Clicking the flat chromosome no longer rolls it up.** The brush covers the ideogram
-  now. Use Escape, the dropdown or Whole genome.
+  now. Use ← Whole genome or Escape.
 - **Dotted = leaves the chromosome.** In the unrolled view, translocations are dotted
   and events within the chromosome are solid (you chose this after a first version had
   it the other way round). The rule is one line: `dotted` in `setZoom`, `circos-plot.js`.

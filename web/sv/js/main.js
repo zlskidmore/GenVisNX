@@ -32,7 +32,7 @@ import { createCircos } from "./circos-plot.js";
 import { clampView } from "./circos-geometry.js";
 import { createGeneLookup } from "./breakpoint-genes.js";
 import { renderSvPanel } from "./sv-panel.js";
-import { CHROM_BY_NAME, GRCH38, normalizeChrom } from "./genome.js";
+import { CHROM_BY_NAME, normalizeChrom } from "./genome.js";
 import { startNav } from "../../shared/nav.js";
 import {
   APP_ROOT, cohortTextFromHash, fieldValue, filterFields, filterToText, hashWithCohortText,
@@ -59,7 +59,7 @@ const el = {
   strip: document.querySelector("#filter-strip"),
   source: document.querySelector("#source"),
   file: document.querySelector("#vcf-file"),
-  chrom: document.querySelector("#chrom"),
+  wholeGenome: document.querySelector("#whole-genome"),
   zoomOut: document.querySelector("#zoom-out"),
   zoomAll: document.querySelector("#zoom-all"),
   legend: document.querySelector("#legend"),
@@ -227,8 +227,7 @@ async function render({ animate = false } = {}) {
   const ticket = ++latestRender;
   const chrom = chromFromHash();
   const win = winFromHash();
-  el.chrom.value = chrom ?? "";
-  el.zoomOut.hidden = el.zoomAll.hidden = !chrom;
+  el.wholeGenome.hidden = el.zoomOut.hidden = el.zoomAll.hidden = !chrom;
   el.zoomOut.disabled = el.zoomAll.disabled = !win;
 
   // ── a. the cohort ──────────────────────────────────────────────
@@ -466,12 +465,9 @@ async function load(promise) {
   }
 }
 
-// ── the chromosome picker: the keyboard's way in, and a way back ──
-el.chrom.replaceChildren(
-  new Option("Whole genome", ""),
-  ...GRCH38.map((c) => new Option(c.name, c.name)),
-);
-el.chrom.addEventListener("change", () => setHash({ chrom: el.chrom.value || null, win: null }));
+// ── back to the whole genome: roll the chromosome back up ──
+//    (To unroll one, click it on the ring, or Tab to it and press Enter.)
+el.wholeGenome.addEventListener("click", () => setHash({ chrom: null, win: null }));
 
 // ── zoom out (3× wider, same centre) and back to all of it ──
 el.zoomOut.addEventListener("click", () => {
