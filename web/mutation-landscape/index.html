@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Mutation landscape: mutation burden along the genome
+
+     python3 serve.py
+     → http://localhost:8800/mutation-landscape/
+
+ Start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mutation landscape · GenVisNX</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="../shared/help.css">
+  <link rel="stylesheet" href="../mutation/mutation.css">
+  <link rel="stylesheet" href="../cn-portal/genome-view.css">
+
+  <style>
+    /* ── the peaks: one colour, height carries the number ──────── */
+    svg.landscape .peaks path { fill: var(--accent); shape-rendering: crispEdges; }
+    svg.landscape .average { stroke: var(--ink); stroke-dasharray: 5 4; pointer-events: none; }
+    svg.landscape .average-label {
+      fill: var(--ink); font-size: 11px; text-anchor: end; pointer-events: none;
+      paint-order: stroke; stroke: var(--surface); stroke-width: 4;      /* readable over the peaks */
+    }
+    svg.landscape .y-title { fill: var(--ink-2); }
+
+    /* ── the controls ─────────────────────────────────────────── */
+    #window, #no-hyper { accent-color: var(--accent); }
+    #window { width: 150px; }
+    #window-value { min-width: 4em; font-variant-numeric: tabular-nums; }
+    .plain-button, .type-chip {
+      font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+    }
+    .plain-button:hover, .type-chip:hover { border-color: var(--ink-3); }
+
+    /* mutation types: a chip each; on = filled, with a tick (not colour alone) */
+    .types { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+    .type-chip { border-radius: 999px; padding: 3px 10px; color: var(--ink-2); }
+    .type-chip::before { content: "○ "; }
+    .type-chip[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); border-color: var(--ink-3); }
+    .type-chip[aria-pressed="true"]::before { content: "✓ "; }
+    .type-chip .n { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+    /* ── the readout and the table ────────────────────────────── */
+    .readout-rate { margin: 0 0 2px; }
+    .readout-rate strong { font-size: 20px; }
+    .readout-line { margin: 0 0 2px; color: var(--ink-2); }
+    .readout table { border-collapse: collapse; margin-top: 8px; }
+    .readout th { text-align: left; }
+    .readout td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .windows { margin-top: 10px; font-size: 13px; }
+    .windows summary { cursor: pointer; color: var(--ink-2); }
+    .windows table { border-collapse: collapse; margin-top: 8px; }
+    .windows th, .windows td { padding: 3px 18px 3px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+    .windows :is(th, td):nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; }
+    .link-button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <header class="page-head">
+    <h1>Mutation landscape</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">VEP-annotated VCF</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" and the pinned filters, as on every page ─ -->
+  <div id="cohort-banner" hidden></div>
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ The landscape ══ -->
+  <section class="page-section" aria-labelledby="landscape-title">
+  <header class="section-head">
+    <h2 id="landscape-title">Mutation burden along the genome</h2>
+  </header>
+
+  <div class="controls">
+    <label class="file-button">
+      Open a VCF…
+      <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
+    </label>
+    <label title="Mutations are counted in windows this wide. Narrower: sharper peaks, more noise.">
+      Window
+      <input id="window" type="range" min="0" step="1">
+      <output id="window-value" for="window"></output>
+    </label>
+    <label>
+      <input id="no-hyper" type="checkbox">
+      <span id="no-hyper-text">Leave out hypermutated samples</span>
+    </label>
+    <button id="back" class="plain-button" type="button" hidden>← Whole genome</button>
+    <button id="reset-zoom" class="plain-button" type="button" hidden>Reset zoom</button>
+    <span id="use-samples"></span>
+  </div>
+  <div id="types" class="types" role="group" aria-label="Mutation types to count"></div>
+
+  <p id="headline" class="headline">Loading…</p>
+
+  <!-- ── the plot and the chromosome track | what's under the pointer ─ -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-landscape" aria-label="How to read the mutation landscape">?</button>
+      <div id="chart" role="img" aria-label="Mutations per megabase per sample along the genome"></div>
+      <div id="track" class="track-panel" hidden></div>
+    </div>
+    <aside id="readout" class="readout" aria-live="polite"></aside>
+  </div>
+  <p id="note" class="note"></p>
+  <details class="windows">
+    <summary>Show the highest windows as a table</summary>
+    <table id="peaks"></table>
+  </details>
+  </section>
+
+  <!-- ══ Help: opened by the "?" (shared/help.css) ══ -->
+  <div id="help-landscape" class="help" popover>
+    <button type="button" class="close" popovertarget="help-landscape" popovertargetaction="hide">Close (Esc)</button>
+    <h2>The mutation landscape</h2>
+    <p>Where in the genome mutations pile up. The genome is cut into windows, and the height is each
+      window's <b>mutations per Mb per sample</b>, so you can compare window sizes, and groups with
+      different numbers of samples. The dashed line is the genome's average.</p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> for a window's numbers: they appear to the right.</li>
+      <li><b>Whole genome:</b> click a chromosome's name to open it. The height axis then fits that
+        chromosome.</li>
+      <li><b>On a chromosome:</b> drag across the track under the plot to zoom in, or click a gene.
+        Slide the small box on the top row to move along.</li>
+      <li><b>Esc</b> returns to the whole genome; the browser's Back button undoes a step.</li>
+    </ul>
+
+    <h3>The controls</h3>
+    <ul>
+      <li><b>Window:</b> narrower gives sharper peaks and more noise. Zoomed out, each pixel shows the
+        highest window in it.</li>
+      <li><b>Mutation types:</b> only the ones switched on are counted.</li>
+      <li><b>Hypermutated samples</b> have far more mutations than the rest (above Q3 + 3 × IQR) and can
+        dominate the plot.</li>
+    </ul>
+
+    <h3>Using these samples on other pages</h3>
+    <p>Zoom in, and a button lets you make the samples with a mutation there (of the types switched on) the
+      cohort on every page. Undo it in the banner at the top.</p>
+
+    <h3>A peak isn't proof of a driver</h3>
+    <ul>
+      <li><b>The mutation rate varies</b> along every genome: closed, late-copied DNA mutates more.</li>
+      <li><b>Centromeres and other repeats</b> often give false calls, because short reads align to the
+        wrong copy. Be suspicious of a sharp peak there.</li>
+      <li><b>Long genes</b> collect more mutations.</li>
+      <li><b>Exomes:</b> peaks mostly show where the genes are, since little else was sequenced.</li>
+    </ul>
+  </div>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

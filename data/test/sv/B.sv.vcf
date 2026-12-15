@@ -1,0 +1,12 @@
+##fileformat=VCFv4.2
+##source=DRAGEN_SV
+##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type of structural variant">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=MATEID,Number=.,Type=String,Description="ID of mate breakend">
+##FORMAT=<ID=PR,Number=.,Type=Integer,Description="Spanning paired-read support for the ref and alt alleles">
+##FORMAT=<ID=SR,Number=.,Type=Integer,Description="Split reads for the ref and alt alleles">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	B
+chr1	1000	DRAGEN:DEL:1:0:1:0:0:0	C	<DEL>	.	PASS	END=5000;SVTYPE=DEL;SVLEN=-4000	PR:SR	10,5:8,3
+chr22	23290555	DRAGEN:BND:5:0:1:0:0:0:1	N	]chr9:130854000]N	.	PASS	SVTYPE=BND;MATEID=DRAGEN:BND:5:0:1:0:0:0:0	PR:SR	20,4:10,6
+chr9	130854000	DRAGEN:BND:5:0:1:0:0:0:0	N	N[chr22:23290555[	.	PASS	SVTYPE=BND;MATEID=DRAGEN:BND:5:0:1:0:0:0:1	PR:SR	20,4:10,6
+chr3	500	DRAGEN:INV:8:0:1:0:0:0	T	<INV>	.	PASS	END=900;SVTYPE=INV	PR:SR	10,2:8,0

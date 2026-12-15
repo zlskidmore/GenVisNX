@@ -1,0 +1,5 @@
+sample_id	clone_id	ccf	clonal_prev
+S2_base	root	1.0	0.05
+S2_base	0	0.7	0.4
+S2_base	1	0.3	0.3
+S2_base	2	0.25	0.25

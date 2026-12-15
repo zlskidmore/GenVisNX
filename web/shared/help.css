@@ -1,0 +1,48 @@
+/* ═════════════════════════════════════════════════════════════════
+   help.css · The "?" beside a plot, and the pop-up it opens
+
+   The browser's built-in popover: no JavaScript. Esc, or a click
+   outside, closes it.
+
+     <div class="with-help">                 what the "?" sits in the corner of
+       <button type="button" class="help-button" popovertarget="help-x"
+               aria-label="How to read this plot">?</button>
+       <p class="headline">…</p>
+     </div>
+
+     <div id="help-x" class="help" popover>
+       <button type="button" class="close" popovertarget="help-x"
+               popovertargetaction="hide">Close (Esc)</button>
+       <h2>…</h2>
+     </div>
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── the "?" button, in its container's top-right corner ────────── */
+.with-help { position: relative; padding-right: 34px; min-height: 24px; }   /* the words stay clear of it */
+.help-button {
+  position: absolute; top: 0; right: 0; z-index: 2;
+  width: 24px; height: 24px; padding: 0;
+  border-radius: 50%; font-size: 13px; font-weight: 600; color: var(--ink-2);
+}
+.help-button, .help .close {
+  background: var(--surface); border: 1px solid var(--rule); cursor: pointer;
+}
+.help-button:hover, .help .close:hover { border-color: var(--ink-3); }
+.help .close { color: var(--ink); border-radius: 6px; }
+
+/* ── the pop-up ─────────────────────────────────────────────────── */
+.help {
+  max-width: min(580px, 92vw); max-height: 85vh; overflow: auto;
+  padding: 18px 22px; margin: auto;
+  border: 1px solid var(--rule); border-radius: 10px;
+  background: var(--surface); color: var(--ink);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+  font-size: 14px; line-height: 1.5;
+}
+.help::backdrop { background: rgb(0 0 0 / 0.25); }
+.help h2 { font-size: 16px; margin: 0 0 8px; }
+.help h3 { font-size: 13px; margin: 14px 0 4px; color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.help p, .help ul { margin: 0 0 8px; }
+.help ul { padding-left: 20px; }
+.help .note { font-size: 13px; }
+.help .close { float: right; font-size: 12px; padding: 1px 8px; }

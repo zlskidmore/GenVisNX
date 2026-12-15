@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Home: choose the cohort, then open a module
+
+ Serve the web/ folder and open the root:
+     python3 serve.py
+     → http://localhost:8800/
+
+ Reads data/study/cohort.json (made by the engine: genvisnx-cohort).
+ The JavaScript starts at home/main.js. Shared pieces (sidebar,
+ colours, cohort loading) are in shared/.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cohort · GenVisNX</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="shared/app.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Page layout
+       ═════════════════════════════════════════════════════════════ */
+    /* width and padding: shared (_layout.scss) */
+    /* page title, subtitle and badge: shared (app.css, typography) */
+
+    /* ═════════════════════════════════════════════════════════════
+       2. Cohort overview: one strip (home/overview.js)
+          Groups side by side, a thin divider between them:
+            427 Subjects │ 500 Samples │ Copy number → … │ Mutations → …
+          The strip wraps on narrow screens. Every group draws a
+          divider on its LEFT, and the strip is pulled 1px left inside
+          a clipping box, so the divider that would start each line
+          is hidden: only dividers BETWEEN groups show.
+       ═════════════════════════════════════════════════════════════ */
+    #overview { overflow: hidden; }                    /* the clipping box */
+    .overview-strip {
+      display: flex; flex-wrap: wrap; align-items: stretch;
+      row-gap: 18px;
+      margin-left: -1px;                               /* hides each line's first divider */
+    }
+    .overview-group {
+      padding: 2px 26px;
+      border-left: 1px solid var(--rule);
+    }
+
+    /* ── Subjects, Samples: a big numeral over its label ──────── */
+    .overview-stat { flex: none; min-width: 120px; }
+    .overview-value {
+      margin: 0;
+      font-size: 40px; font-weight: 600; line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .overview-of { font-size: 15px; font-weight: 400; color: var(--ink-2); }
+    .overview-label { margin: 2px 0 0; font-size: 15px; color: var(--ink-2); }
+    .overview-note { margin: 2px 0 0; max-width: 16ch; font-size: 12px; color: var(--ink-3); }
+
+    /* ── one module: name (a link) + caller rows ─────────────── */
+    .overview-module { flex: 1 1 300px; min-width: 0; }
+    .overview-module-head {
+      display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .overview-module-name {
+      margin: 0;
+      font-family: "Playfair Display", Georgia, serif; font-weight: 700; font-size: 19px;
+    }
+    .overview-open { color: var(--heading); text-decoration: none; }
+    .overview-open:hover { color: var(--link-hover); text-decoration: underline; }
+    .overview-open .fa-arrow-right { font-size: 13px; vertical-align: 1px; }
+    .overview-module-count { font-size: 12px; color: var(--ink-3); }
+
+    /* name | figures | meter | failed / not run
+       The name column has a ceiling (10em) and cuts with "…", so a
+       long caller name can't squeeze the meter away. */
+    .caller-rows {
+      display: grid;
+      grid-template-columns: minmax(0, max-content) max-content minmax(60px, 1fr);
+      gap: 3px 12px; align-items: center;
+      font-size: 14px;
+    }
+    .caller-name { max-width: 10em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .caller-figures { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .caller-figures b { color: var(--ink); font-weight: 600; }
+    .meter-track { height: 8px; border-radius: 4px; background: var(--rule); overflow: hidden; }
+    .meter-fill { display: block; height: 100%; border-radius: 4px; background: var(--meter); }
+    /* failed / not run go on their own line, under the meter */
+    .caller-extra { grid-column: 2 / -1; margin-top: -2px; font-size: 12px; color: var(--ink-3); }
+    .caller-extra:empty { display: none; }
+
+    /* ═════════════════════════════════════════════════════════════
+       3. (The "Filtered view" banner is shared: shared/scss/_components.scss)
+       ═════════════════════════════════════════════════════════════ */
+
+    button {
+      font: inherit; font-size: 13px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      padding: 3px 10px; cursor: pointer;
+    }
+    button:hover { border-color: var(--ink-3); }
+
+    /* ═════════════════════════════════════════════════════════════
+       4. Text under the section headings
+       ═════════════════════════════════════════════════════════════ */
+    /* The headings themselves are shared: app.css, "section heading" */
+    .section-lede { margin: 0 0 6px; font-size: 14px; color: var(--ink-2); }
+
+    /* "How filters work": the long explanation, folded away */
+    .how-to { margin: 0 0 10px; font-size: 13px; color: var(--ink-2); }
+    .how-to summary { cursor: pointer; width: max-content; color: var(--ink-2); }
+    .how-to summary:hover { color: var(--ink); }
+    .how-to p { max-width: 80ch; margin: 6px 0 0; }
+
+    /* ═════════════════════════════════════════════════════════════
+       5. The filter cards (home/filter-bar.js)
+          A grid of small cards, one per field. Closed, a card is a
+          name and a summary line or two. Open (it then spans the full
+          row, so long lists and sliders have room), a category card
+          lists its values, each a row:
+              ✓ | name | bar | figures
+          The bar has two layers on one scale: a faint track for the
+          whole study, a solid bar for the samples you'd have. A picked
+          row is bold with a ✓ and a darker bar, so "on" never relies
+          on colour alone (and aria-pressed says it to screen readers).
+       ═════════════════════════════════════════════════════════════ */
+    .facet-group {
+      margin: 14px 0 8px; font-size: 12px; font-weight: 600;
+      letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-3);
+    }
+    .facets {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 12px;
+    }
+    .facet { padding: 8px 12px 10px; border: 1px solid var(--rule); border-radius: 10px; align-self: start; }
+    .facet.open { grid-column: 1 / -1; }
+    .facet.picked { border-color: var(--ink-3); }          /* something chosen in here */
+    .facet-header { display: flex; justify-content: space-between; align-items: baseline; }
+    .facet-name { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+
+    /* the name is the open/close button: no box, just text and a caret */
+    .facet-toggle {
+      display: inline-flex; gap: 6px; align-items: baseline;
+      border: none; background: none; padding: 2px 0; margin: 0;
+      font: inherit; color: inherit; cursor: pointer;
+    }
+    .facet-toggle:hover span:last-child { text-decoration: underline; }
+    .facet-caret { width: 10px; color: var(--ink-3); }
+
+    .facet-summary, .facet-picked { margin: 2px 0 0 16px; font-size: 12px; color: var(--ink-3); }
+    .facet-picked { color: var(--ink); font-weight: 600; }
+    .facet-note { margin: 6px 0 0; font-size: 12px; color: var(--ink-3); }
+    .facet-body { margin-top: 8px; }
+
+    /* a long value list scrolls inside the card */
+    .facet-list { max-height: 300px; overflow-y: auto; }
+    .facet-search {
+      width: 100%; max-width: 320px; margin: 0 0 6px;
+      padding: 4px 8px; font: inherit; font-size: 13px;
+      color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px;
+    }
+    /* the pin: puts this filter in the strip on every module page */
+    .facet-tools { display: flex; gap: 8px; align-items: center; }
+    .facet-pin {
+      display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
+      color: var(--ink-3); cursor: pointer;
+    }
+    .facet-pin:hover { color: var(--ink); background: var(--surface-2); }
+    .facet-pin[aria-pressed="true"] { color: var(--ink); }
+    .facet-clear { border: none; background: none; padding: 0 2px; font-size: 12px; color: var(--ink-2); text-decoration: underline; }
+
+    /* ── one value row (a <button>) ─────────────────────────────── */
+    .facet-row {
+      display: grid;
+      grid-template-columns: 14px minmax(70px, max-content) minmax(40px, 1fr) max-content;
+      gap: 8px; align-items: center;
+      width: 100%; padding: 4px 6px; margin: 0;
+      border: none; border-radius: 6px; background: none;
+      text-align: left; font-size: 13px;
+    }
+    .facet-row:hover { background: var(--surface-2); }
+    .facet-row.empty:not([aria-pressed="true"]) { opacity: 0.5; }
+    .facet-check { font-weight: 700; }
+    .facet-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .facet-row[aria-pressed="true"] .facet-value { font-weight: 600; }
+
+    /* the two-layer bar: both layers start at the left, same scale */
+    .facet-bar { position: relative; height: 8px; }
+    .facet-bar-whole, .facet-bar-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 4px; }
+    .facet-bar-whole { background: var(--rule); }
+    .facet-bar-fill { background: var(--ink-3); }
+    .facet-row[aria-pressed="true"] .facet-bar-fill { background: var(--ink); }
+
+    .facet-count { font-variant-numeric: tabular-nums; text-align: right; }
+    .facet-of { color: var(--ink-3); }
+
+    /* ── the "Mutated genes" card (home/gene-card.js) ──────────
+       Its controls in rows; the mutation types are chips, on = ✓ and
+       filled, off = ○ (not colour alone). The button is drawn firmer
+       than the rest: it's the one thing here that changes the cohort. */
+    .gene-card-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 0 0 10px; font-size: 13px; }
+    .gene-card-label { color: var(--ink-2); font-size: 13px; margin: 0; }
+    .gene-card-row .gene-card-label { min-width: 6.5em; }
+    .gene-card-row select, .gene-card-row input {
+      font: inherit; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px; padding: 3px 6px;
+    }
+    .gene-card-row input { flex: 1 1 14em; max-width: 28em; }
+    .type-chip {
+      font: inherit; font-size: 13px; color: var(--ink-3); background: none;
+      border: 1px solid var(--rule); border-radius: 999px; padding: 2px 10px; cursor: pointer;
+    }
+    .type-chip::before { content: "○ "; }
+    .type-chip[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); border-color: var(--ink-3); }
+    .type-chip[aria-pressed="true"]::before { content: "✓ "; }
+    .gene-card-shortcuts { display: inline-flex; gap: 10px; margin-left: 6px; }
+    .link-button {
+      font: inherit; font-size: 12px; color: var(--ink-2); background: none; border: none;
+      padding: 0; text-decoration: underline; cursor: pointer;
+    }
+    .link-button[aria-current="true"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+    .gene-card-result { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+    .use-samples {
+      font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer;
+    }
+    .use-samples:hover:enabled { background: var(--surface-2); }
+    .use-samples:disabled { border-color: var(--rule); font-weight: 400; color: var(--ink-2); cursor: default; }
+
+    /* ── a numeric card: its histogram + slider styles are shared
+       with the module pages' filter strip: shared/scss/_components.scss ── */
+
+    /* ═════════════════════════════════════════════════════════════
+       6. The sample table (home/sample-table.js)
+          Scrolls inside its own box, header row stays visible.
+          Column names are buttons that sort, drawn as plain text. The
+          ▲/▼ sits in the gap beside the name (position: absolute), so
+          sorting never changes a column's width.
+       ═════════════════════════════════════════════════════════════ */
+    .table-wrap {
+      max-height: 520px; overflow: auto;
+      border: 1px solid var(--rule); border-radius: 8px;
+    }
+    .samples-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    .samples-table th, .samples-table td { padding: 5px 12px 5px 0; text-align: left; white-space: nowrap; }
+    .samples-table th:first-child, .samples-table td:first-child { padding-left: 12px; }
+    .samples-table thead th {
+      position: sticky; top: 0; z-index: 1;
+      background: var(--surface-2); color: var(--ink); font-weight: 600;   /* a theme-aware tint */
+      border-bottom: 1px solid var(--rule);
+    }
+    .samples-table thead tr:nth-child(2) th { top: 26px; }   /* second header row sits under the first */
+    .sort-button {
+      position: relative; padding: 0; border: none; border-radius: 2px;
+      background: none; color: inherit; font: inherit;
+    }
+    .sort-button:hover { text-decoration: underline; }
+    .sort-arrow { position: absolute; left: 100%; top: 0; padding-left: 1px; font-size: 9px; line-height: 20px; }
+    .samples-table tbody th { font-weight: 400; }             /* the sample ID names its row */
+    .samples-table tbody tr { border-bottom: 1px solid var(--rule); }        /* fine row rules */
+    .samples-table tbody tr:last-child { border-bottom: none; }
+    .samples-table tbody tr:hover { background: var(--surface-2); }
+    .samples-table th.module-group { text-align: center; border-left: 1px solid var(--rule); }
+    .samples-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .samples-table .status { text-align: center; padding-right: 12px; padding-left: 12px; }
+    .status-failed { color: var(--ink); font-style: italic; }
+    .status-none, .missing { color: var(--ink-3); }
+    .empty-note { padding: 18px; color: var(--ink-2); margin: 0; }
+
+    @media (max-width: 760px) {
+      .overview-group { padding: 2px 16px; }
+      .overview-value { font-size: 32px; }
+    }
+  </style>
+</head>
+
+<body class="app">
+<!-- ── The sidebar (shared/nav.js fills it in) ─────────────────── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
+  <header class="page-head">
+    <h1>Cohort</h1>
+    <p class="subtitle">
+      <span id="cohort-name">Loading…</span>
+      <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
+    </p>
+  </header>
+  <p id="error" class="error" hidden></p>
+
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
+
+  <!-- ══ Three sections, each opened by the shared section heading
+         (elbow · title · rule; shared/app.css "section heading") ══ -->
+
+  <!-- ── 1. Cohort overview (home/overview.js) ──────────────── -->
+  <section class="page-section" aria-labelledby="overview-title">
+    <header class="section-head">
+      <h2 id="overview-title">Cohort overview</h2>
+    </header>
+    <div class="section-body">
+      <div id="overview"></div>
+    </div>
+  </section>
+
+  <!-- ── 2. Choose the cohort (home/filter-bar.js) ──────────── -->
+  <section class="page-section" aria-labelledby="filters-title">
+    <header class="section-head">
+      <h2 id="filters-title">Filter samples</h2>
+    </header>
+    <div class="section-body">
+      <p class="section-lede">Filters apply across all modules.</p>
+      <details class="how-to">
+        <summary>How filters work</summary>
+        <p>Click a card's name to open it. Click values to keep, or drag a number range.
+          Two values in one card: either one. Values in different cards: both.</p>
+        <p>The faint bar is the whole study; the solid bar and its number are how many
+          samples you'd have.</p>
+        <p>Modules you open from here count only these samples. The filter is kept in the
+          address, so Back undoes a click and a link reopens this cohort.</p>
+      </details>
+      <div id="filters"></div>
+
+      <!-- samples by the genes they have mutated (home/gene-card.js) -->
+      <div id="gene-filter" hidden>
+        <h3 class="facet-group">By mutated gene</h3>
+        <div id="gene-card" class="facets"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── 3. The samples themselves (home/sample-table.js) ───── -->
+  <section class="page-section" aria-labelledby="table-title">
+    <header class="section-head">
+      <h2 id="table-title">Samples</h2>
+      <!-- the live count: home/main.js sets it from the table's own rows -->
+      <span id="table-count" class="section-head-aside" aria-live="polite"></span>
+    </header>
+    <div class="section-body">
+      <div id="table" class="table-wrap" tabindex="0" aria-labelledby="table-title table-count"></div>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="home/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+##fileformat=VCFv4.2
+##source=DRAGEN_SV
+##INFO=<ID=SVTYPE,Number=1,Type=String,Description="Type of structural variant">
+##INFO=<ID=END,Number=1,Type=Integer,Description="End position">
+##INFO=<ID=MATEID,Number=.,Type=String,Description="ID of mate breakend">
+##FORMAT=<ID=PR,Number=.,Type=Integer,Description="Spanning paired-read support for the ref and alt alleles">
+##FORMAT=<ID=SR,Number=.,Type=Integer,Description="Split reads for the ref and alt alleles">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	A_normal	A
+chr1	1000	DRAGEN:DEL:1:0:1:0:0:0	C	<DEL>	.	PASS	END=5000;SVTYPE=DEL;SVLEN=-4000;CIPOS=-10,10	PR:SR	20,0:15,0	18,6:12,4
+chr1	9000	DRAGEN:DEL:2:0:1:0:0:0	C	<DEL>	.	PASS	END=12000;SVTYPE=DEL;SVLEN=-3000	PR:SR	20,3:15,2	18,0:12,0
+chr7	50000	DRAGEN:DUP:TANDEM:3:0:1:0:0:0	A	<DUP:TANDEM>	.	PASS	END=80000;SVTYPE=DUP;SVLEN=30000	PR:SR	30,0:20,0	25,8:18,5
+chr8	100	DRAGEN:INS:4:0:1:0:0:0	G	<INS>	.	PASS	END=100;SVTYPE=INS	PR:SR	30,0:20,0	25,8:18,5
+chr9	130854000	DRAGEN:BND:5:0:1:0:0:0:0	N	N[chr22:23290555[	.	PASS	SVTYPE=BND;MATEID=DRAGEN:BND:5:0:1:0:0:0:1	PR:SR	40,0:30,0	30,9:20,7
+chr12	2000	DRAGEN:BND:6:0:1:0:0:0:0	C	CGTCC]chr12:9000]	.	MaxDepth;SystematicNoise	SVTYPE=BND;MATEID=DRAGEN:BND:6:0:1:0:0:0:1	PR:SR	40,0:30,0	30,9:20,7
+chr12	9000	DRAGEN:BND:6:0:1:0:0:0:1	C	C]chr12:2000]	.	MaxDepth;SystematicNoise	SVTYPE=BND;MATEID=DRAGEN:BND:6:0:1:0:0:0:0	PR:SR	40,0:30,0	30,9:20,7
+chr22	23290555	DRAGEN:BND:5:0:1:0:0:0:1	N	]chr9:130854000]N	.	PASS	SVTYPE=BND;MATEID=DRAGEN:BND:5:0:1:0:0:0:0	PR:SR	40,0:30,0	30,9:20,7
+chrUn_KI270302v1	5	DRAGEN:DEL:7:0:1:0:0:0	C	<DEL>	.	PASS	END=9;SVTYPE=DEL	PR:SR	1,0:1,0	1,2:1,2

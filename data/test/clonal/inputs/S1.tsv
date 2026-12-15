@@ -1,0 +1,11 @@
+mutation_id	sample_id	ref_counts	alt_counts	major_cn	minor_cn	normal_cn
+chr2:25234373:C:T	S1_base	50	50	1	1	2
+chr2:25234373:C:T	S1_day90	52	48	1	1	2
+chr4:105243567:C:T	S1_base	55	45	1	1	2
+chr4:105243567:C:T	S1_day90	50	50	1	1	2
+chr4:105269680:G:A	S1_base	60	40	1	1	2
+chr4:105269680:G:A	S1_day90	70	30	1	1	2
+chr21:34792223:G:A	S1_base	85	15	1	1	2
+chr21:34792223:G:A	S1_day90	97	3	1	1	2
+chr17:7674220:C:T	S1_base	10	90	2	0	2
+chrX:1000:A:G	S1_base	50	50	1	1	2

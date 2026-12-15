@@ -1,0 +1,7 @@
+# Synthetic mutation manifest for tests. No patient data.
+# A, B, D are in the VCF; C failed; E, F, G were never sequenced.
+sample_id	caller	status
+A	vep	profiled
+B	vep	profiled
+C	vep	failed
+D	vep	profiled

@@ -1,0 +1,5 @@
+V5,V1,V2,V3,V4,V6
+gpos25,chr7,1000,2500,p22.2,#C0C0C0
+gneg,chr7,0,1000,p22.3,#FFFFFF
+acen,chr1,0,500,p11.1,#660033
+gneg,chrUn_KI270302v1,0,10,"",#FFFFFF

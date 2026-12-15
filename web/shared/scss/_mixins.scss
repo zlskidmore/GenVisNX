@@ -1,0 +1,126 @@
+// ---------------------------------------------
+// Mixins for dual theme
+//
+// Same idea as the website's light-theme / dark-theme mixins, with
+// one difference worth knowing:
+//
+//   website   → each mixin colours ELEMENTS directly
+//               (.sidebar { background-color: $Cream_Linen })
+//   GenVisNX  → each mixin fills CSS custom properties ("tokens")
+//               (--surface-2: #{$Cream_Linen})
+//
+// Why the extra step? GenVisNX draws its plots with D3 in the
+// browser, and every page's own <style> (cn-portal, mutation ...)
+// already says `fill: var(--ink-3)` and so on. A CSS custom property
+// still exists in the browser, so it can change when the OS switches
+// to dark mode; a Sass $variable is gone once the file is compiled.
+// So: Sass picks the colours, CSS custom properties carry them.
+//
+// The #{ } around each Sass variable is "interpolation": it writes
+// the variable's value into the CSS as plain text. Custom properties
+// need it; ordinary properties like `color:` do not.
+//
+// The roles, and where you will see each one:
+//   --surface     page background
+//   --surface-2   sidebar, bands, chip backgrounds
+//   --ink         main text
+//   --ink-2       secondary text (counts, notes)
+//   --ink-3       faint text: axis labels, the × on a pill
+//   --rule        gridlines and borders
+//   --accent      the app's name, the current page's bar in the sidebar
+//   --heading     page titles (h1, h2)
+//   --link        links, and --link-hover under the mouse
+//   --focus       the keyboard focus ring
+//   --title-rule-start / --title-rule-end
+//                 the two ends of the gradient line under a page title
+//   --elbow       the corner ornament before a section heading
+//   --section-rule  the fine line after a section heading
+//   --meter       the filled part of a coverage bar (Cohort overview)
+//   --gain/--loss copy-number data (see _variables.scss)
+//   --mut-1 … --mut-6  mutation classes (see _variables.scss)
+// ---------------------------------------------
+
+
+// ---------------------------------------------
+// Light Mode: parchment paper, iron ink, violet titles
+// ---------------------------------------------
+@mixin light-theme {
+  --surface:    #{$Ivory_Mist};
+  --surface-2:  #{$Cream_Linen};
+  --ink:        #{$Forged_Iron};
+  --ink-2:      #{$Smoked_Pewter};
+  --ink-3:      #{$Ancient_Parchment};
+  --rule:       #{$Aged_Parchment};
+
+  --accent:     #{$obsidian-violet};
+  --heading:    #{$obsidian-violet};
+  // The website's link colour (Polished_Brass) is too faint to read
+  // on ivory, so links use the website's HOVER colour instead.
+  --link:       #{$Dark_Copper};
+  --link-hover: #{$obsidian-violet};
+  --focus:      #{$obsidian-violet};
+
+  // The page-title rule: violet fading into brass, the same pair as
+  // the right half of the website's header gradient.
+  --title-rule-start: #{$obsidian-violet};
+  --title-rule-end:   #{$oxidized-brass};
+
+  // Section headings: a violet elbow, a fine brass rule
+  --elbow:        #{$obsidian-violet};
+  --section-rule: #{$oxidized-brass};
+  // Coverage bars: violet at 65% strength, so a page of them isn't
+  // heavy. color-mix() is plain CSS, worked out by the browser.
+  --meter:        color-mix(in srgb, #{$obsidian-violet} 65%, transparent);
+
+  --gain:       #{$gain-light};
+  --loss:       #{$loss-light};
+
+  // mutation classes, legend order (--mut-1 is Missense …)
+  --mut-1: #{$mut-missense-light};
+  --mut-2: #{$mut-frameshift-light};
+  --mut-3: #{$mut-nonsense-light};
+  --mut-4: #{$mut-splice-light};
+  --mut-5: #{$mut-inframe-light};
+  --mut-6: #{$mut-startstop-light};
+}
+
+
+// ---------------------------------------------
+// Dark Mode: gunmetal and charcoal, brass titles
+// ---------------------------------------------
+@mixin dark-theme {
+  --surface:    #{$dim-gray};
+  --surface-2:  #{$charcoal-matte};
+  --ink:        #{$off-white};
+  --ink-2:      #{$Light_Chrome};
+  --ink-3:      #{$Titanium};
+  --rule:       #{$Smoked_Pewter};
+
+  --accent:     #{$oxidized-brass};
+  --heading:    #{$oxidized-brass};
+  --link:       #{$Polished_Brass};
+  // Dark_Copper (the website's hover) is hard to read on gunmetal,
+  // so the lighter Soft_Copper takes its place here.
+  --link-hover: #{$Soft_Copper};
+  --focus:      #{$oxidized-brass};
+
+  // Violet disappears on gunmetal, so dark mode runs bronze → brass.
+  --title-rule-start: #{$antique-bronze};
+  --title-rule-end:   #{$oxidized-brass};
+
+  // Section headings: a muted brass elbow (violet is lost on gunmetal)
+  --elbow:        #{$antique-bronze};
+  --section-rule: #{$Aged_Brass};
+  --meter:        #{$antique-bronze};
+
+  --gain:       #{$gain-dark};
+  --loss:       #{$loss-dark};
+
+  // mutation classes, legend order (--mut-1 is Missense …)
+  --mut-1: #{$mut-missense-dark};
+  --mut-2: #{$mut-frameshift-dark};
+  --mut-3: #{$mut-nonsense-dark};
+  --mut-4: #{$mut-splice-dark};
+  --mut-5: #{$mut-inframe-dark};
+  --mut-6: #{$mut-startstop-dark};
+}

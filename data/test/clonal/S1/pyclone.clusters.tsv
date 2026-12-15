@@ -1,0 +1,11 @@
+mutation_id	sample_id	cluster_id	cellular_prevalence	cellular_prevalence_std	cluster_assignment_prob
+chr2:25234373:C:T	S1_base	2	0.95	0.02	0.97
+chr2:25234373:C:T	S1_day90	2	0.98	0.02	0.97
+chr4:105243567:C:T	S1_base	2	0.95	0.02	0.97
+chr4:105243567:C:T	S1_day90	2	0.98	0.02	0.97
+chr4:105269680:G:A	S1_base	0	0.7	0.02	0.97
+chr4:105269680:G:A	S1_day90	0	0.6	0.02	0.97
+chr21:34792223:G:A	S1_base	1	0.4	0.02	0.97
+chr21:34792223:G:A	S1_day90	1	0.05	0.02	0.97
+chr17:7674220:C:T	S1_base	3	0.1	0.02	0.97
+chr17:7674220:C:T	S1_day90	3	0.1	0.02	0.97

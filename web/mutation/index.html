@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Oncoprint: the most mutated genes, from a VEP-annotated VCF
+
+ Serve the web/ folder and open /mutation/:
+     python3 serve.py
+     → http://localhost:8800/mutation/
+
+ Another VCF on the server:  /mutation/?vcf=data/<name>/<file>.vcf
+ Or pick one from your disk with "Open a VCF…" (it never leaves the browser).
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oncoprint · GenVisNX</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="../shared/help.css">
+  <link rel="stylesheet" href="mutation.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Page layout: only what is particular to this page
+          (controls row, dropdowns, the file button, legend, swatches,
+          headline, note and error are shared: ../shared/app.css)
+       ═════════════════════════════════════════════════════════════ */
+    /* width and padding: shared (_layout.scss) */
+
+    /* ── the "2+ in one gene" legend key: a dot in a box ──────── */
+    .swatch.multi { background: var(--surface-2); border: 1px solid var(--rule); position: relative; }
+    .swatch.multi span {
+      position: absolute; left: 2.5px; top: 2.5px; width: 3px; height: 3px;
+      border-radius: 50%; background: var(--ink);
+    }
+
+    /* ═════════════════════════════════════════════════════════════
+       2. The oncoprint (SVG drawn by js/oncoprint-plot.js)
+       ═════════════════════════════════════════════════════════════ */
+    #chart { position: relative; width: 100%; user-select: none; }
+    svg.oncoprint { display: block; font-size: 12px; }
+    svg.oncoprint rect { shape-rendering: crispEdges; }
+
+    .row-band { fill: var(--surface-2); }
+    .gene-labels .gene { fill: var(--ink); font-style: italic; }   /* gene symbols in italics */
+    .gene-labels .pct { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .multi-hit { fill: var(--ink); }
+
+    .highlight rect { fill: none; stroke: var(--ink); stroke-width: 1; }
+
+    /* ── Gene names are buttons: they open the lollipop plot ──── */
+    .hits.clickable .hit { cursor: pointer; }
+    .gene-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+    .gene-labels .selected .gene { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page (js/main.js starts it) ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
+  <header class="page-head">
+    <h1>Oncoprint</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">VEP-annotated VCF</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
+
+  <!-- ── Pinned filters (shared/filter-strip.js): change the cohort here ─ -->
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ One section: the oncoprint and its linked bars ═════════
+         The three plots (mutations per sample on top, the matrix,
+         mutations per gene on the right) are ONE figure drawn in one
+         SVG, so they stay aligned; the heading sits above all of it.
+         No .section-body wrapper: the figure keeps the full width. ══ -->
+  <section class="page-section" aria-labelledby="oncoprint-title">
+  <header class="section-head">
+    <h2 id="oncoprint-title">Recurrent genes</h2>
+  </header>
+
+  <!-- ── Controls ───────────────────────────────────────────── -->
+  <div class="controls">
+    <label class="file-button">
+      Open a VCF…
+      <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
+    </label>
+    <select id="genes" aria-label="How many genes to show"></select>
+    <div id="legend" class="legend" aria-label="Mutation classes"></div>
+  </div>
+
+  <!-- ── The plot and the sentence it supports ──────────────── -->
+  <div class="with-help">
+    <button type="button" class="help-button" popovertarget="help-oncoprint" aria-label="How to read the oncoprint">?</button>
+    <p id="headline" class="headline">Loading…</p>
+  </div>
+  <div id="chart" role="img"
+       aria-label="Oncoprint: samples across, the most recurrent genes down, each cell coloured by mutation class, with bars for mutations per sample (top) and per gene (right)"></div>
+  <p id="note" class="note"></p>
+  </section>
+
+  <!-- ══ Section 2: one gene's lollipop plot (js/lollipop-section.js
+         fills it in; the Mutation network page has the same one) ══ -->
+  <section id="lollipop-section" class="page-section" aria-labelledby="lollipop-title"></section>
+
+  <!-- ══ Help: opened by the "?" (shared/help.css). The lollipop plot
+         brings its own ══ -->
+  <div id="help-oncoprint" class="help" popover>
+    <button type="button" class="close" popovertarget="help-oncoprint" popovertargetaction="hide">Close (Esc)</button>
+    <h2>The oncoprint</h2>
+    <p>Which genes are mutated in which samples. Each <b>row</b> is a gene, each <b>column</b> a
+      sample, and a coloured cell means that sample has a protein-changing mutation in that gene.
+      The genes are the ones mutated in the most samples.</p>
+    <ul>
+      <li><b>Colour</b> is the type of mutation. If a sample has several in one gene, it's the most
+        severe, and a dot marks the cell.</li>
+      <li><b>The percentage</b> is the share of samples with that gene mutated. Samples with no
+        mutations count too.</li>
+      <li><b>Bars on top</b>: all of a sample's protein-changing mutations, including those in genes
+        not shown.</li>
+      <li><b>Bars on the right</b>: all the mutations in a gene. One sample can add several.</li>
+    </ul>
+
+    <h3>The order of the samples</h3>
+    <p>Samples with the top gene mutated come first; among those, the ones that also have the second;
+      and so on. Blocks that line up are genes often mutated in the same samples; blocks that avoid
+      each other are genes rarely mutated together. The Mutation network page tests that.</p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> a cell or a bar for details.</li>
+      <li><b>Click a gene</b> for its lollipop plot, below.</li>
+      <li><b>The pinned filters</b> above change which samples are shown.</li>
+    </ul>
+
+    <h3>Be careful</h3>
+    <p>A gene can rank high just for being long: <i>TTN</i> and <i>MUC16</i> collect mutations in most
+      studies without driving anything.</p>
+  </div>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

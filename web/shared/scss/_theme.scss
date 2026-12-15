@@ -1,0 +1,38 @@
+// ---------------------------------------------
+// light/dark theme switching
+//
+// Three rules decide which mixin applies:
+//
+//   1. Light is the default.
+//   2. If the computer is set to dark mode, use dark ...
+//      ... unless the page says data-theme="light" on <html>.
+//   3. data-theme="dark" on <html> forces dark.
+//
+// The switch at the bottom of the sidebar (shared/theme.js) sets
+// data-theme, like the website's toggle. Until you use it, rule 2
+// does the work: the app follows the OS.
+// ---------------------------------------------
+
+/* ── light is the default ──────────────────────────────────── */
+:root {
+  @include light-theme;
+  color-scheme: light dark;   /* native controls (scrollbars ...) follow too */
+}
+
+/* ── the OS asks for dark ──────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    @include dark-theme;
+  }
+}
+
+/* ── the page forces one or the other ──────────────────────── */
+:root[data-theme="dark"] {
+  @include dark-theme;
+  color-scheme: dark;    /* scrollbars, dropdowns: dark even on a light OS */
+}
+
+:root[data-theme="light"] {
+  @include light-theme;
+  color-scheme: light;
+}

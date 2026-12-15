@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Copy-number portal (cohort recurrence)
+
+ Serve the web/ folder and open /cn-portal/:
+     python3 serve.py
+     → http://localhost:8800/cn-portal/
+
+ Your own cohort:  /cn-portal/?data=data/<name>/manifest.json
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copy number · GenVisNX</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="../shared/help.css">
+  <link rel="stylesheet" href="genome-view.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. Shared with every page, in ../shared/app.css (from the Sass
+          in ../shared/scss/): colours, fonts, sidebar, page title,
+          section headings, the banner, the filter strip, and the
+          controls row / legend / headline / note used below.
+       ═════════════════════════════════════════════════════════════ */
+
+    /* ═════════════════════════════════════════════════════════════
+       2. Page layout: only what is particular to this page
+       ═════════════════════════════════════════════════════════════ */
+    /* width and padding: shared (_layout.scss) */
+
+    /* ── Sample profile: hidden until a chromosome is open ────── */
+    .profile-section:has(#evidence-header:empty) { display: none; }
+
+    /* ── Every button on this page: the same quiet look as the
+          shared dropdowns (select) ─────────────────────────────── */
+    button {
+      font: inherit; font-size: 14px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+      padding: 4px 10px; cursor: pointer;
+    }
+    button:hover { border-color: var(--ink-3); }
+
+    /* ── words underlined in the plot's colours ──────────────── */
+    .gain-text { color: var(--ink); border-bottom: 2px solid var(--gain); }
+    .loss-text { color: var(--ink); border-bottom: 2px solid var(--loss); }
+    .loh-text { color: var(--ink); border-bottom: 2px solid var(--loh); }
+    .hint { font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+
+    /* ═════════════════════════════════════════════════════════════
+       3. The plot, its readout and the chromosome track:
+          genome-view.css, shared with Mutation landscape.
+          The help pop-ups: shared/help.css
+       ═════════════════════════════════════════════════════════════ */
+
+    /* ═════════════════════════════════════════════════════════════
+       3b. The samples panel (samples-panel.js)
+       ═════════════════════════════════════════════════════════════ */
+    .samples-header { margin: 14px 0 6px; min-height: 1.4em; font-size: 14px; padding-right: 32px; }
+    .samples-header button { margin-left: 8px; font-size: 12px; padding: 1px 8px; }
+    /* "Use these samples": the one action here that changes the cohort,
+       so it's drawn firmer than the Both/Losses/Gains toggles */
+    .samples-header .use-samples { border-color: var(--ink); font-weight: 600; }
+    .samples-header .use-samples:disabled { border-color: var(--rule); font-weight: 400; color: var(--ink-2); cursor: default; }
+    /* Both / Losses / Gains: three buttons that act as one control */
+    .show-filter { display: inline-flex; margin-left: 10px; vertical-align: 1px; }
+    .show-filter button { margin: 0; border-radius: 0; }
+    .show-filter button:first-child { border-radius: 6px 0 0 6px; }
+    .show-filter button:last-child { border-radius: 0 6px 6px 0; }
+    .show-filter button + button { border-left: none; }
+    .show-filter button[aria-pressed="true"] { background: var(--surface-2); border-color: var(--ink-3); font-weight: 600; }
+    .samples-header .small { font-size: 12px; margin-top: 2px; }
+    .samples-panel { position: relative; width: 100%; user-select: none; }
+    svg.samples { display: block; }
+    .row-label { fill: var(--ink-3); font-size: 10px; text-anchor: end; }
+    rect.call.gain { fill: var(--gain); }
+    rect.call.loss { fill: var(--loss); }
+    rect.call.loh { fill: var(--loh); }
+    rect.call { opacity: 0.9; shape-rendering: crispEdges; }
+    rect.call.filtered { fill: none; stroke-width: 1; opacity: 0.7; }
+    rect.call.gain.filtered { stroke: var(--gain); }
+    rect.call.loss.filtered { stroke: var(--loss); }
+    rect.call.loh.filtered { stroke: var(--loh); }
+    .hover-row { fill: var(--ink); opacity: 0.08; pointer-events: none; }
+    .swatch.hollow { background: none; border: 1.5px solid var(--ink-2); }
+    .overlay.pickable { cursor: pointer; }
+    /* the samples and log2 panels can be grabbed and dragged sideways */
+    svg.samples .overlay, svg.log2 .overlay { cursor: grab; }
+    svg.grabbing, svg.grabbing .overlay { cursor: grabbing; }
+    .chosen-row { pointer-events: none; }
+    .chosen-row .band { fill: var(--ink); fill-opacity: 0.12; }
+    .chosen-row .mark { fill: var(--ink); }
+    g.row.chosen .row-label { fill: var(--ink); font-weight: 600; }
+
+    /* ═════════════════════════════════════════════════════════════
+       3c. The log2 evidence panel (log2-panel.js)
+           Dots are on a <canvas> UNDER the svg; the svg draws the rest.
+       ═════════════════════════════════════════════════════════════ */
+    .evidence-panel { position: relative; width: 100%; height: 240px; user-select: none; }
+    .evidence-panel canvas, .evidence-panel svg { position: absolute; left: 0; top: 0; }
+    svg.log2 { display: block; font-size: 11px; }
+    svg.log2 .segments line { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+    svg.log2 .called rect.gain { fill: var(--gain); opacity: 0.1; }
+    svg.log2 .called rect.loss { fill: var(--loss); opacity: 0.1; }
+    svg.log2 .called rect.loh { fill: var(--loh); opacity: 0.12; }
+    svg.log2 .called rect.filtered { fill: none; opacity: 0.8; stroke-dasharray: 3 3; }
+    svg.log2 .called rect.gain.filtered { stroke: var(--gain); }
+    svg.log2 .called rect.loss.filtered { stroke: var(--loss); }
+    svg.log2 .called rect.loh.filtered { stroke: var(--loh); }
+    svg.log2 .hover-dot { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+    .dot-key { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3); margin: 0 5px 1px 0; }
+    .line-key { display: inline-block; width: 14px; height: 2px; background: var(--ink); margin: 0 5px 3px 8px; }
+    .samples-header .swatch { margin-left: 8px; }
+    .samples-header .swatch + .swatch { margin-left: 0; }
+    kbd {
+      font: inherit; font-size: 11px; padding: 0 4px;
+      border: 1px solid var(--rule); border-radius: 4px; background: var(--surface-2);
+    }
+    code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       4. Table (the same numbers, readable without the chart)
+       ═════════════════════════════════════════════════════════════ */
+    details { margin-top: 22px; }
+    summary { cursor: pointer; color: var(--ink-2); font-size: 14px; }
+    table { border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    caption { text-align: left; color: var(--ink-2); padding-bottom: 6px; }
+    th, td { padding: 3px 12px 3px 0; text-align: left; }
+    thead th { color: var(--ink-2); font-weight: 600; border-bottom: 1px solid var(--rule); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover, tbody tr.active { background: var(--surface-2); }
+
+    /* ── the minimum size box, in the dropdowns' quiet look ──────── */
+    #min-size {
+      width: 5em; padding: 4px 6px 4px 10px;
+      font: inherit; font-size: 14px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+    }
+    #min-size:hover { border-color: var(--ink-3); }
+  </style>
+</head>
+
+<body class="app">
+<!-- ── The sidebar, shared by every page (js/main.js starts it) ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <!-- ── Title + gradient rule (shared/app.css: .page-head) ── -->
+  <header class="page-head">
+    <h1>Copy number</h1>
+    <p class="subtitle">
+      <span id="cohort-name">Loading…</span>
+      <span id="synthetic-badge" class="badge" hidden>synthetic data</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" (shared/cohort-banner.js; only when a filter is on) ─ -->
+  <div id="cohort-banner" hidden></div>
+
+  <!-- ── Pinned filters (shared/filter-strip.js): change the cohort here ─ -->
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ Two sections, each opened by the shared section heading
+         (elbow · title · rule; shared/app.css "section heading").
+         No .section-body wrapper here: the plots keep the page's
+         full width. ══ -->
+
+  <!-- ══ Section 1: the whole cohort ══════════════════════════ -->
+  <section class="page-section" aria-labelledby="recurrence-title">
+  <header class="section-head">
+    <h2 id="recurrence-title">Cohort recurrence</h2>
+  </header>
+
+  <!-- ── Controls ───────────────────────────────────────────── -->
+  <div class="controls">
+    <label id="caller-field" hidden>Caller <select id="caller"></select></label>
+    <!-- gains & losses, or CN-LOH: one at a time (js/kinds.js) -->
+    <span id="kind-switch" class="show-filter" role="group" aria-label="What to show">
+      <button type="button" data-kind="cn">Gains &amp; losses</button>
+      <button type="button" data-kind="loh">CN-LOH</button>
+    </span>
+    <!-- small events are often false; see js/size-filter.js -->
+    <label title="Gains and losses shorter than this aren't counted. 0 counts them all.">Minimum size
+      <input id="min-size" type="number" min="0" step="any" value="0"> Mb</label>
+    <button id="back" hidden>← Whole genome</button>
+    <button id="reset-zoom" hidden>Reset zoom</button>
+    <!-- filled by main.js: Gain / Loss, or CN-LOH -->
+    <div id="legend" class="legend" aria-hidden="true"></div>
+  </div>
+
+  <!-- ── The story, then the chart ──────────────────────────── -->
+  <p id="headline" class="headline"></p>
+  <p id="error" class="error" hidden></p>
+
+  <!-- ══ Each section is two columns: the panel on the left, its hover
+         readout on the right. Every section uses the SAME columns, so all
+         panels have the same width and share one x-axis. ══ -->
+
+  <!-- ── 1. Cohort plot + chromosome track | readout for both (recurrence-plot.js §7, chrom-track.js §5) ── -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-cohort" aria-label="How to read the recurrence plot">?</button>
+      <div id="chart" role="img" aria-label="Fraction of samples with a copy-number gain (up) or loss (down) along the genome"></div>
+
+      <!-- The chromosome track: ideogram → genes; drag to zoom (chrom-track.js) -->
+      <div id="track" class="track-panel" hidden></div>
+    </div>
+    <aside id="readout" class="readout" aria-live="polite"></aside>
+  </div>
+
+  <!-- ── 2. Samples with calls in the window | their calls (samples-panel.js) ── -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-samples" aria-label="How to read the samples panel">?</button>
+      <div id="samples-header" class="samples-header"></div>
+      <div id="samples" class="samples-panel" hidden></div>
+    </div>
+    <aside id="samples-readout" class="readout" aria-live="polite" hidden></aside>
+  </div>
+
+  <!-- ── Table view of the recurrence plot ───────────────────── -->
+  <details>
+    <summary>Show as a table</summary>
+    <table id="peaks">
+      <caption></caption>
+      <thead>
+        <!-- filled by main.js: gain and loss columns, or CN-LOH's -->
+      </thead>
+      <tbody></tbody>
+    </table>
+  </details>
+  </section>
+
+  <!-- ══ Section 2: one sample ═════════════════════════════════
+         Shown only when there's something to show: on the genome view
+         main.js leaves #evidence-header empty, and the CSS rule
+         ".profile-section:has(#evidence-header:empty)" hides the whole
+         section, heading included. On a chromosome the header says
+         "Click a sample's row…", so the heading appears with it. ══ -->
+  <section class="page-section profile-section" aria-labelledby="profile-title">
+  <header class="section-head">
+    <h2 id="profile-title">Sample profile</h2>
+  </header>
+
+  <!-- ── 3. One sample's log2 evidence | the bin under the pointer (log2-panel.js) ── -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-evidence" aria-label="How to read the log2 plot">?</button>
+      <div id="evidence-header" class="samples-header"></div>
+      <div id="evidence" class="evidence-panel" hidden></div>
+    </div>
+    <aside id="evidence-readout" class="readout" aria-live="polite" hidden></aside>
+  </div>
+
+  </section>
+
+  <!-- ══ Help pop-ups: one per panel, opened by its "?" button ══════
+         Plain HTML so the words are easy to edit. main.js fills in the
+         two dynamic notes (#denominator, #annotation-source). ══ -->
+
+  <!-- ── Help 1: the recurrence plot and the chromosome track ── -->
+  <div id="help-cohort" class="help" popover>
+    <button type="button" class="close" popovertarget="help-cohort" popovertargetaction="hide">Close (Esc)</button>
+    <h2>The recurrence plot</h2>
+    <p>For every position along the genome: what share of samples has a copy-number
+      <span class="gain-text">gain</span> (up) or <span class="loss-text">loss</span> (down)
+      there. A tall step means many samples share that change — a candidate driver.</p>
+    <p>The <b>CN-LOH</b> switch shows <span class="loh-text">copy-neutral loss of
+      heterozygosity</span> instead: two copies, but both from one parent (the caller's
+      minor copy number is 0). Depth can't see it, only allele balance, so it needs a
+      caller that reports a minor copy number, such as DRAGEN.</p>
+    <p id="denominator" class="note"></p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> for exact values: they appear in the table to the right.</li>
+      <li><b>Whole genome:</b> click a chromosome's name on the x-axis to open it.</li>
+      <li><b>On a chromosome:</b> drag across the track under the plot to zoom in. Slide the
+        small box on the top row to move along; drag its edges to resize it.</li>
+      <li><b>Esc</b> or the browser's Back button steps back.</li>
+    </ul>
+
+    <h3>Minimum size</h3>
+    <p>Gains and losses shorter than this aren't counted. Short ones near centromeres and
+      chromosome ends are often false. Touching segments count as one event. A high minimum
+      also hides <b>real</b> focal events, such as a single-gene deletion; 0 shows everything.</p>
+
+    <h3>The track under the plot</h3>
+    <p>Zoomed out, it's the chromosome's banding pattern (cytobands, darker = more
+      condensed DNA). As you zoom in, the bands shrink to a strip and genes take their place;
+      close in, you see exons and arrows for the strand. Protein-coding genes are labelled
+      first. Click a gene to zoom to it.</p>
+    <p id="annotation-source" class="note"></p>
+  </div>
+
+  <!-- ── Help 2: the samples panel ── -->
+  <div id="help-samples" class="help" popover>
+    <button type="button" class="close" popovertarget="help-samples" popovertargetaction="hide">Close (Esc)</button>
+    <h2>Samples in the window</h2>
+    <p>Each row is one sample with a counted call <b>anywhere in the window</b> you're looking
+      at above. Its bars are its calls on this chromosome:
+      <span class="swatch loss"></span>loss, <span class="swatch gain"></span>gain,
+      <span class="swatch hollow"></span>filtered (shown, not counted). Losses are listed first,
+      then gains, each sorted by where they start.</p>
+
+    <h3>The counts in the header</h3>
+    <p>"91 with a loss" counts samples with a loss <i>anywhere</i> in the window. "At most 89 at
+      one position" is the plot's highest step there. The list can be longer than the peak
+      (some losses miss the peak position), but never shorter.</p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Drag the rows sideways</b> to move along the chromosome; everything above and
+        below moves with you, and the list updates when you let go.</li>
+      <li><b>Zoom or move</b> on the chromosome track and the list follows.</li>
+      <li><b>Both / Losses / Gains</b> choose which calls are listed.</li>
+      <li><b>Hover</b> a row: that sample's calls appear in the table to the right.</li>
+      <li><b>Click</b> a row to see its log2 evidence below; <kbd>↑</kbd> <kbd>↓</kbd> step through.</li>
+    </ul>
+  </div>
+
+  <!-- ── Help 3: the log2 evidence panel ── -->
+  <div id="help-evidence" class="help" popover>
+    <button type="button" class="close" popovertarget="help-evidence" popovertargetaction="hide">Close (Esc)</button>
+    <h2>One sample's log2 evidence</h2>
+    <p>The raw signal behind the calls. Each <span class="dot-key"></span>dot is a <b>bin</b>:
+      the log2 ratio of this sample's read depth to a normal reference. 0 means two copies;
+      above is more (gain), below is fewer (loss).</p>
+    <ul>
+      <li><span class="line-key" style="margin-left:0"></span><b>Segments</b>: the caller's
+        level for each stretch of similar bins.</li>
+      <li><span class="swatch gain"></span><span class="swatch loss"></span><b>Shading</b>: this
+        sample's own calls; <span class="swatch hollow"></span>filtered calls are outlined.</li>
+      <li>The scale is fixed at −2…+2 for every sample so they can be compared; ▲▼ mark bins
+        beyond it.</li>
+      <li><b>Purity</b> (in the header) is the share of tumour cells. Lower purity pulls the
+        dots towards 0, so a real loss can look shallow.</li>
+    </ul>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Drag sideways</b> to move along the chromosome; the plots above move with you.</li>
+      <li><b>Hover</b>: the nearest bin, its segment and the call there appear in the table to the right.</li>
+      <li><kbd>↑</kbd> <kbd>↓</kbd> previous / next sample in the list; <b>Esc</b> closes it.</li>
+    </ul>
+  </div>
+
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

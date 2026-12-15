@@ -1,0 +1,5 @@
+subject_id,dir,input
+S1,S1,inputs/S1.tsv
+S2,S2,
+S3,,
+S4,S4,

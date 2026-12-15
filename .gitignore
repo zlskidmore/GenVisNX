@@ -1,0 +1,47 @@
+# ── Patient / private data: NEVER commit ───────────────────────
+data/*
+!data/README.md
+#   ...except the made-up test files
+!data/test/
+*.vcf
+*.vcf.gz
+*.vcf.gz.tbi
+*.bcf
+*.parquet
+#   CNVkit files, wherever they are
+*.cns
+*.cnr
+#   your studies, which the web server reads (shared/study.js)
+web/data/*
+#   ...except the demo, a made-up cohort (demo/README.md)
+!web/data/demo/
+# ...except the tiny synthetic test VCF
+!data/test/*.vcf
+# ...and the made-up CNVkit test files
+!data/test/cnvkit/*.cns
+# ...and the made-up DRAGEN copy-number VCFs (engine/tests/test_cn_dragen.py)
+!data/test/dragen/*.vcf
+!data/test/sv/*.vcf
+
+# ── Python ─────────────────────────────────────────────────────
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# ── JS (later) ─────────────────────────────────────────────────
+node_modules/
+.svelte-kit/
+dist/
+
+# ── OS / editor ────────────────────────────────────────────────
+.DS_Store
+.vscode/
+.idea/
+
+# Local tool config
+.claude/
+
+# ── Genes + cytobands for the track: made by tools/make_annotation.py ─
+web/cn-portal/data/annotation/

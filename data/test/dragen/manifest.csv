@@ -1,0 +1,5 @@
+# Made-up DRAGEN cohort
+sample_id,caller,file
+A,dragen,A.cnv.vcf
+B,dragen,B.cnv.vcf
+D,dragen,

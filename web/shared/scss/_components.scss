@@ -1,0 +1,368 @@
+// ---------------------------------------------
+// components shared by every page
+// (moved from app.css unchanged, apart from the colours noted)
+// ---------------------------------------------
+
+/* ═════════════════════════════════════════════════════════════════
+   The "Filtered view" banner (shared/cohort-banner.js)
+      Shown on every page whenever a cohort filter is on. A firm
+      border (ink, not the faint rule colour) so it reads as "this
+      changes every number below", without borrowing a data colour.
+        line 1   FILTERED VIEW · 27 of 500 samples ········ Clear all
+        line 2   [ purity: 0.55–0.89 × ] [ site: Site 03 × ]
+        line 3   (module pages) what the numbers are out of · Change
+   ═════════════════════════════════════════════════════════════════ */
+.cohort-banner {
+  margin: 0 0 16px; padding: 8px 12px 10px;
+  border: 1.5px solid var(--ink); border-radius: 8px;
+  font-size: 14px;
+}
+.banner-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.banner-label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+}
+.banner-count { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.banner-clear {
+  margin-left: auto;
+  border: none; background: none; padding: 0;
+  font: inherit; font-size: 13px; color: var(--ink); text-decoration: underline; cursor: pointer;
+}
+
+/* ── the removable parts: pills with an × ───────────────────── */
+.banner-parts { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 6px 0 0; padding: 0; }
+.banner-remove {
+  display: inline-flex; gap: 8px; align-items: baseline;
+  padding: 2px 6px 2px 10px; margin: 0;
+  font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--surface-2); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.banner-remove:hover { border-color: var(--ink-3); }
+.banner-remove:hover .banner-x { color: var(--ink); }
+.banner-x { color: var(--ink-3); font-size: 15px; line-height: 1; }
+
+/* a selection made in a module (a rule): dashed, so it reads as
+   "picked on a plot", not "a column of the sample sheet" */
+.banner-rule { border-style: dashed; border-color: var(--ink-3); }
+/* …ending with what that selection alone picks: "· 6 samples" */
+.banner-rule-count { margin-left: -6px; color: var(--ink-2); }
+
+/* ── module pages: the denominator, and the way back ────────── */
+.banner-note { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 6px 0 0; font-size: 13px; color: var(--ink-2); }
+.banner-change { color: var(--ink); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   A numeric filter: histogram over a two-handle slider
+      (shared/range-filter.js: the home page's cards and the strip)
+   ═════════════════════════════════════════════════════════════════ */
+/* ── a numeric card: histogram over a two-handle slider ─────────
+   Both span the same width, so a bar sits right above the values
+   it counts. Same two layers as the bars: faint = whole study,
+   solid = in the cohort. Bins outside the range being dragged fade. */
+.hist-wrap { max-width: 480px; }                         /* histogram + slider: one width */
+.facet-hist { display: block; width: 100%; height: 48px; }
+.hist-whole { fill: var(--rule); }
+.hist-fill { fill: var(--ink-3); }
+.facet-hist .out .hist-whole, .facet-hist .out .hist-fill { opacity: 0.35; }
+
+/* The slider: two <input type="range"> stacked on one track.
+   Their own tracks are invisible and ignore the mouse; only the
+   round handles catch it. The inputs reach 7px (half a handle)
+   past each side, so a handle's CENTRE runs exactly under the
+   histogram's width. */
+.range { position: relative; height: 20px; margin: 2px -7px 0; }
+.range-track {
+  position: absolute; left: 7px; right: 7px; top: 8px; height: 4px;
+  border-radius: 2px; background: var(--rule);
+}
+.range-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--ink); }
+.range-input {
+  position: absolute; left: 0; top: 0; width: 100%; height: 20px; margin: 0;
+  background: none; pointer-events: none;
+  -webkit-appearance: none; appearance: none;
+}
+.range-input::-webkit-slider-runnable-track { background: none; border: none; }
+.range-input::-moz-range-track { background: none; border: none; }
+.range-input::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input::-moz-range-thumb {
+  pointer-events: auto; cursor: grab;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--ink);
+}
+.range-input:focus-visible { outline: none; }
+.range-input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--rule); }
+.range-ends { margin: 4px 0 0; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.range-count { margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The filter strip (shared/filter-strip.js)
+      One row per pinned field:  📌 name  [chip] [chip] [chip]  clear
+      A chip is "on" with a firm ink border and bold text, so the
+      state never relies on colour alone (aria-pressed says it too).
+   ═════════════════════════════════════════════════════════════════ */
+.filter-strip {
+  display: grid; gap: 6px;
+  margin: 0 0 14px; padding: 8px 10px;
+  border: 1px solid var(--rule); border-radius: 8px;
+  font-size: 13px;
+}
+.strip-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.strip-name { min-width: 110px; color: var(--ink-2); font-weight: 600; }
+.strip-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.strip-chip {
+  display: inline-flex; gap: 6px; align-items: baseline;
+  padding: 2px 9px; margin: 0;
+  font: inherit; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 12px;
+  cursor: pointer;
+}
+.strip-chip:hover { border-color: var(--ink-3); }
+.strip-chip[aria-pressed="true"] { border-color: var(--ink); font-weight: 600; background: var(--surface-2); }
+.strip-chip.empty { opacity: 0.5; }
+.strip-count { color: var(--ink-3); font-variant-numeric: tabular-nums; font-weight: 400; }
+.strip-caret { color: var(--ink-3); }
+
+.strip-clear {
+  border: none; background: none; padding: 0 2px;
+  font: inherit; font-size: 12px; color: var(--ink-2); text-decoration: underline; cursor: pointer;
+}
+.strip-pin {
+  display: inline-flex; padding: 2px; border: none; border-radius: 4px; background: none;
+  color: var(--ink); cursor: pointer;
+}
+.strip-pin:hover { background: var(--surface-2); }
+
+/* a range's slider pops out under its button, over the page */
+.strip-range { position: relative; }
+.strip-pop {
+  position: absolute; z-index: 5; top: calc(100% + 4px); left: 0;
+  width: 320px; padding: 10px 14px 10px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
+}
+.strip-tip { margin: 0; color: var(--ink-3); }
+.strip-tip a { color: var(--ink-2); }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The pin icon: outlined when off, filled when pinned
+   ═════════════════════════════════════════════════════════════════ */
+.pin-icon path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+[aria-pressed="true"] > .pin-icon path { fill: currentColor; }
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The section heading: elbow · title · fine rule · optional count
+      Once per MAJOR section of a page (not for every card or plot).
+
+        ┏━━━  Samples ────────────────────────────── 500 samples
+        ┃
+        ┃     (the section's content)
+
+      <section class="page-section" aria-labelledby="samples-title">
+        <header class="section-head">
+          <h2 id="samples-title">Samples</h2>
+          <span class="section-head-aside">500 samples</span>   ← optional
+        </header>
+        <div class="section-body"> … </div>
+      </section>
+
+      Only the h2 and the aside are real content. The elbow (::before)
+      and the rule (::after) are drawn by CSS, so screen readers skip
+      them and every page gets the same geometry from this one place.
+
+      HOW THE ORDER WORKS
+      A flex container lays its children out in `order`, lowest first,
+      and ::before / ::after count as children. So:
+        ::before  order 0   the elbow
+        h2        order 1   the title
+        ::after   order 2   the rule: flex-grow 1 takes the spare width
+        .aside    order 3   the count, pushed to the right end
+      With no aside, the rule simply runs to the right edge.
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── the elbow's size, in one place (narrow screens shrink it) ── */
+.section-head {
+  --elbow-w: 40px;           /* horizontal arm, pointing at the title */
+  --elbow-h: 28px;           /* vertical leg, running down the section */
+  --elbow-stroke: 6px;
+  --title-size: #{$size-section-title};
+  --title-line: calc(var(--title-size) * 1.25);   /* one line of the title */
+
+  display: flex; align-items: center; gap: 12px;
+  margin: 36px 0 14px;
+}
+.page-section:first-of-type .section-head { margin-top: 8px; }
+
+/* ── the elbow: a box with only its top and left borders drawn,
+      and a rounded top-left corner. It starts at the middle of the
+      title line (so the arm points at the title) and its leg hangs
+      below the heading; the negative bottom margin stops it from
+      making the heading row any taller. ──────────────────────── */
+.section-head::before {
+  content: "";
+  order: 0; flex: none; align-self: flex-start;
+  width: var(--elbow-w); height: var(--elbow-h);
+  /* the arm's centre lines up with the middle of the title's first line */
+  margin-top: calc(var(--title-line) / 2 - var(--elbow-stroke) / 2);
+  margin-bottom: calc(-1 * var(--elbow-h));
+  border-top: var(--elbow-stroke) solid var(--elbow);
+  border-left: var(--elbow-stroke) solid var(--elbow);
+  border-top-left-radius: calc(var(--elbow-stroke) * 2.5);
+}
+
+/* ── the title ─────────────────────────────────────────────── */
+.section-head h2 {
+  order: 1; min-width: 0;            /* min-width 0: long titles may wrap */
+  margin: 0;
+  font-family: $font-heading; font-weight: 700;
+  font-size: var(--title-size); line-height: var(--title-line);
+  color: var(--heading);
+}
+
+/* ── the fine rule: whatever width is left over ────────────── */
+.section-head::after {
+  content: "";
+  order: 2; flex: 1 1 24px; min-width: 12px;
+  height: 1px;
+  background: var(--section-rule);
+}
+
+/* ── the optional count at the right end ───────────────────── */
+.section-head-aside {
+  order: 3; flex: none;
+  font-size: 13px; color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── the content sits just right of the elbow's leg ────────── */
+.section-body { padding-left: 20px; }
+
+/* ── narrow screens: a smaller elbow and title; the rule gives up
+      its width first (down to 12px), so the title and the count
+      keep theirs ─────────────────────────────────────────────── */
+@media (max-width: 760px) {
+  .section-head {
+    --elbow-w: 26px; --elbow-h: 20px; --elbow-stroke: 4px;
+    --title-size: 18px;
+    gap: 8px;
+  }
+  .section-body { padding-left: 10px; }
+}
+
+
+
+/* ═════════════════════════════════════════════════════════════════
+   The light / dark switch (shared/theme.js), bottom of the sidebar
+      The website's switch (its _mixins.scss, "on/off theme switch"):
+      a gunmetal pill holding a sun and a moon; only one shows.
+
+        dark:   (        ☾ )      moon on the right, copper
+        light:  ( ☀        )      sun on the left, gold
+
+      The website hides its checkbox with display:none. Here it is
+      made invisible but kept in place, so Tab can still reach it and
+      Space still flips it; the pill shows the focus ring instead.
+   ═════════════════════════════════════════════════════════════════ */
+.theme-toggle { position: relative; margin: 22px 8px 0; }
+
+/* ── the checkbox: invisible, still focusable ──────────────────── */
+.theme-toggle input {
+  position: absolute; opacity: 0;
+  width: 1px; height: 1px; margin: 0;
+}
+
+/* ── the pill ──────────────────────────────────────────────────── */
+.theme-toggle label {
+  position: relative; display: block;
+  width: 50px; height: 26px;
+  background-color: $dim-gray;
+  border-radius: 26px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+.theme-toggle input:checked + label {
+  /* the website lightens the pill 5% in light mode */
+  background-color: color-mix(in srgb, #{$dim-gray} 90%, white);
+}
+.theme-toggle input:focus-visible + label {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+
+/* ── the two icons: both always there, one faded out ───────────── */
+.theme-toggle .icon {
+  position: absolute; top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px; line-height: 1;
+  transition: opacity 0.3s ease;
+}
+.theme-toggle .sun  { left: 8px;  opacity: 0; color: $Metallic_Gold; }
+.theme-toggle .moon { right: 8px; opacity: 1; color: $Dark_Copper; }
+.theme-toggle input:checked + label .sun  { opacity: 1; }
+.theme-toggle input:checked + label .moon { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle label, .theme-toggle .icon { transition: none; }
+}
+
+
+
+/* ═════════════════════════════════════════════════════════════════
+   Pieces the analysis pages share (Copy number, Mutations)
+      Each page used to carry its own copy of these; the copies had
+      drifted apart by a few pixels. One copy now.
+
+        [Caller ▾] [Open a VCF…]          ■ Gain  ■ Loss   ← .controls
+        The most recurrent gain is on chr8 (33%) …         ← .headline
+        (the plot)
+        591 coding mutations in 156 samples …              ← .note
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ── small text roles ──────────────────────────────────────────── */
+.muted { color: var(--ink-2); }
+.note { max-width: 85ch; font-size: 13px; color: var(--ink-2); }
+.error { color: var(--gain); font-weight: 600; }   /* red reads as "problem" */
+
+/* ── the one sentence a reader should take away from the plot ──── */
+.headline { margin: 4px 0 4px; font-size: 17px; }
+
+/* ── one row of controls above a plot; the legend sits far right ─ */
+.controls {
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+  margin-bottom: 10px;
+}
+.controls label { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
+
+/* ── the quiet control look: dropdowns, and a <label> that wraps a
+      file input (.file-button). The Copy number page gives all its
+      <button>s the same look in its own <style>. ─────────────── */
+select, .file-button {
+  font: inherit; font-size: 14px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+  padding: 4px 10px; cursor: pointer;
+}
+select:hover, .file-button:hover { border-color: var(--ink-3); }
+
+/* the real file input is invisible; the label around it is the button */
+.file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-button:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ── a legend: words in text inks, the swatch carries the colour ── */
+.legend {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: auto;
+  font-size: 13px; color: var(--ink-2);
+}
+.swatch {
+  display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  margin-right: 5px; vertical-align: -1px;
+}
+.swatch.gain { background: var(--gain); }
+.swatch.loss { background: var(--loss); }

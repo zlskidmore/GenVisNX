@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Mutation network: which genes are mutated in the same
+ samples, as a force diagram
+
+     python3 serve.py
+     → http://localhost:8800/mutation-network/
+
+ Same VCF, cohort and lollipop plot as the Oncoprint page, whose code
+ it shares (../mutation/js/). Start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mutation network · GenVisNX</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn, so
+       there's no flash of the wrong theme (the switch: shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; this page's own styles follow -->
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="../shared/help.css">
+  <link rel="stylesheet" href="../mutation/mutation.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       The network (SVG drawn by js/network-plot.js)
+       One colour: size and lines carry the numbers.
+       ═════════════════════════════════════════════════════════════ */
+    #chart { position: relative; width: 100%; user-select: none; }
+    svg.network { display: block; font-size: 12px; touch-action: none; }
+
+    .bubble { fill: var(--accent); }
+    .shown { stroke: var(--ink-3); stroke-opacity: 0.45; stroke-linecap: round; }
+    .hover-target { stroke: transparent; stroke-width: 14; }
+    /* compared with chance: two colours, and dashes so colour isn't alone */
+    .more .shown { stroke: var(--gain); stroke-opacity: 0.85; }
+    .less .shown { stroke: var(--loss); stroke-opacity: 0.85; stroke-dasharray: 10 9; stroke-linecap: butt; }
+    .link.lit:not(.more, .less) .shown { stroke: var(--ink); stroke-opacity: 0.8; }
+
+    .node { cursor: pointer; outline: none; }
+    .node .bubble { stroke: var(--surface); stroke-width: 2; }      /* a gap where bubbles meet lines */
+    .node text {
+      fill: var(--ink); font-style: italic; pointer-events: none;
+      paint-order: stroke; stroke: var(--surface); stroke-width: 3; /* readable over a line */
+    }
+    .node text.inside { fill: var(--surface); stroke: none; font-weight: 600; }
+    .node.selected .hit, .node:focus-visible .hit { stroke: var(--ink); stroke-width: 2; }
+
+    /* hovering: everything that isn't connected steps back */
+    .node, .link { transition: opacity 0.15s; }
+    .faded { opacity: 0.12; }
+
+    /* ── the controls and legend ──────────────────────────────── */
+    .controls label[hidden] { display: none; }       /* (.controls label is flex, which beats [hidden]) */
+    #no-hyper, #shared { accent-color: var(--accent); }
+    #shared { width: 130px; }
+    #shared-value { min-width: 5.5em; font-variant-numeric: tabular-nums; }
+    .size-key { display: inline-flex; align-items: center; gap: 6px; }
+
+    /* ── the table ────────────────────────────────────────────── */
+    .pairs { margin-top: 10px; font-size: 13px; }
+    .pairs summary { cursor: pointer; color: var(--ink-2); }
+    .pairs table { border-collapse: collapse; margin-top: 8px; }
+    .pairs th, .pairs td { padding: 3px 18px 3px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+    .pairs td:nth-child(-n+2) { font-style: italic; }
+    .pairs :is(th, td):nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <header class="page-head">
+    <h1>Mutation network</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">VEP-annotated VCF</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" and the pinned filters, as on every page ─ -->
+  <div id="cohort-banner" hidden></div>
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ Section 1: the network ══ -->
+  <section class="page-section" aria-labelledby="network-title">
+  <header class="section-head">
+    <h2 id="network-title">Genes mutated together</h2>
+  </header>
+
+  <div class="controls">
+    <label class="file-button">
+      Open a VCF…
+      <input id="vcf-file" type="file" accept=".vcf,.vcf.gz,.gz,text/plain">
+    </label>
+    <select id="genes" aria-label="How many genes to show"></select>
+    <div id="mode" class="toggle" role="group" aria-label="What a line means">
+      <button type="button" value="shared" aria-pressed="true" title="A line: mutated in some of the same samples">Shared samples</button>
+      <button type="button" value="chance" aria-pressed="false" title="A line: more, or less, overlap than luck would give">Compared with chance</button>
+    </div>
+    <label id="shared-control">
+      Line if they share at least
+      <input id="shared" type="range" min="1" max="1" step="1">
+      <output id="shared-value" for="shared"></output>
+    </label>
+    <label id="cutoff-control" hidden>
+      Line if
+      <select id="cutoff"></select>
+    </label>
+    <label>
+      <input id="no-hyper" type="checkbox">
+      <span id="no-hyper-text">Leave out hypermutated samples</span>
+    </label>
+    <div id="legend" class="legend" aria-label="Bubble size and lines"></div>
+  </div>
+
+  <div class="with-help">
+    <button type="button" class="help-button" popovertarget="help-network" aria-label="How to read the mutation network">?</button>
+    <p id="headline" class="headline">Loading…</p>
+  </div>
+  <div id="chart" role="group"
+       aria-label="Mutation network: one bubble per gene, its area the number of samples with that gene mutated; a line joins two genes mutated in the same samples"></div>
+  <p id="note" class="note"></p>
+  <details class="pairs">
+    <summary id="pairs-title">Show the lines as a table</summary>
+    <table id="pairs"></table>
+  </details>
+  </section>
+
+  <!-- ══ Section 2: one gene's lollipop plot
+         (../mutation/js/lollipop-section.js fills it in) ══ -->
+  <section id="lollipop-section" class="page-section" aria-labelledby="lollipop-title"></section>
+
+  <!-- ══ Help: opened by the "?" (shared/help.css). The lollipop plot
+         brings its own ══ -->
+  <div id="help-network" class="help" popover>
+    <button type="button" class="close" popovertarget="help-network" popovertargetaction="hide">Close (Esc)</button>
+    <h2>The mutation network</h2>
+    <p>Which genes are mutated in the same samples. Each <b>bubble</b> is a gene: the bigger its area,
+      the more samples have a protein-changing mutation in it. A <b>line</b> joins two genes.</p>
+    <p><b>Where a bubble sits means nothing.</b> Bubbles push each other apart and lines pull them
+      together, only to keep the picture readable. Read the sizes and the lines.</p>
+
+    <h3>What a line means</h3>
+    <ul>
+      <li><b>Shared samples:</b> the two genes are mutated in at least this many of the same samples.
+        Thicker: more samples. Two common genes will share some by luck alone.</li>
+      <li><b>Compared with chance:</b> they overlap more, or less, than luck would give. Thicker:
+        stronger evidence. <i>Less</i> can mean that a tumour needs only one of the two.</li>
+    </ul>
+
+    <h3>The chance test</h3>
+    <p>Fisher's exact test, for genes mutated in at least 5% of samples. Testing many pairs makes some
+      look special by luck, so the cutoff is an <b>FDR</b>: at 10%, expect about one line in ten to be
+      false. Use it to find ideas, not to prove them: mixed disease types can link unrelated genes.</p>
+
+    <h3>Hypermutated samples</h3>
+    <p>A sample with far more mutations than the rest has some in unrelated genes, so it makes them all
+      look linked. Leaving these out is safer. "Far more" is above Q3 + 3 × IQR, the boxplot rule for
+      an extreme outlier.</p>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> a bubble to see only its lines, or a line for its numbers.</li>
+      <li><b>Drag</b> a bubble to move it.</li>
+      <li><b>Click</b> a bubble for that gene's lollipop plot, below.</li>
+    </ul>
+  </div>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

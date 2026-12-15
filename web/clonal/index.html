@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<!--
+═══════════════════════════════════════════════════════════════════
+ GenVisNX · Clonal architecture: is each gene hit early or late?
+
+ Serve the web/ folder and open /clonal/:
+     python3 serve.py
+     → http://localhost:8800/clonal/
+
+ Its files are genvisnx-clonal's output (engine/genvisnx/clonal_bundle.py),
+ in web/data/<study>/clonal/.
+
+ The JavaScript is split by job; start reading at js/main.js.
+═══════════════════════════════════════════════════════════════════
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clonal architecture · GenVisNX</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+
+  <!-- Light / dark: apply a saved choice BEFORE the page is drawn (shared/theme.js) -->
+  <script>
+    try { const t = localStorage.getItem("genvisnx-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}
+  </script>
+
+  <!-- fonts and icons: the same ones the website loads -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Playfair+Display:wght@700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+
+  <!-- shared colours, sidebar and page frame; the "?" and its pop-up -->
+  <link rel="stylesheet" href="../shared/app.css">
+  <link rel="stylesheet" href="../shared/help.css">
+  <!-- the plot beside its readout (.viz, .readout): the Copy number page's layout -->
+  <link rel="stylesheet" href="../cn-portal/genome-view.css">
+
+  <style>
+    /* ═════════════════════════════════════════════════════════════
+       1. The four statuses' colours
+          One rule each, used by the bars AND the legend, from the
+          app's data colours so the light / dark switch reaches them.
+            clonal       the blue mutation slot
+            co-founder   the same blue, lighter: still a founder,
+                         but one of several
+            subclonal    the orange mutation slot
+            outlier      grey: PhyClone set these aside
+       ═════════════════════════════════════════════════════════════ */
+    .st-clonal       { --st: var(--mut-1); }
+    .st-co-founder   { --st: color-mix(in srgb, var(--mut-1) 40%, var(--surface)); }
+    .st-subclonal    { --st: var(--mut-2); }
+    .st-outlier      { --st: var(--ink-3); }
+    .swatch[class*="st-"] { background: var(--st); }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       2. The controls
+       ═════════════════════════════════════════════════════════════ */
+    /* sort: two buttons, one pressed */
+    .sort { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+    .sort button {
+      font: inherit; font-size: 13px; color: var(--ink-2); background: var(--surface);
+      border: 0; padding: 4px 10px; cursor: pointer;
+    }
+    .sort button + button { border-left: 1px solid var(--rule); }
+    .sort button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+
+    /* the number boxes: as on the Structural variants page */
+    .controls input[type="number"] {
+      width: 4.5em; font: inherit; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px; padding: 3px 6px;
+      font-variant-numeric: tabular-nums;
+    }
+    .controls input[type="number"]:hover { border-color: var(--ink-3); }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       3. The bars (js/gene-bars.js)
+       ═════════════════════════════════════════════════════════════ */
+    #chart { position: relative; }
+    svg.gene-bars { display: block; font-size: 12px; overflow: visible; }
+    svg.gene-bars .piece { fill: var(--st); }
+    svg.gene-bars .middle { stroke: var(--ink); stroke-width: 1.5; }
+    svg.gene-bars .axis .tick line { stroke: var(--rule); }
+    svg.gene-bars .axis .tick text { fill: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+    svg.gene-bars .side-labels text { fill: var(--ink-2); font-size: 12px; font-weight: 600; }
+    svg.gene-bars .gene-name { fill: var(--ink); font-style: italic; text-anchor: end; }
+    svg.gene-bars .gene-total { fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+    /* a row: the whole width is hoverable; the hovered one is shaded */
+    svg.gene-bars .row-hit { fill: transparent; }
+    svg.gene-bars .gene-row { cursor: default; outline: none; }
+    svg.gene-bars .gene-row.hovered .row-hit { fill: var(--surface-2); }
+    svg.gene-bars .gene-row.hovered .gene-name { font-weight: 600; }
+    svg.gene-bars .gene-row:focus-visible .row-hit { stroke: var(--focus); stroke-width: 2; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       4. The readout (the hovered gene)
+       ═════════════════════════════════════════════════════════════ */
+    .readout table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+    .readout th { text-align: left; font-weight: 400; padding: 2px 8px 2px 0; }
+    .readout td.num { text-align: right; font-variant-numeric: tabular-nums; padding: 2px 0 2px 8px; }
+    .readout td.share { color: var(--ink-3); }
+    .readout-line { margin: 0 0 2px; color: var(--ink-2); }
+    .link-button { font: inherit; color: var(--link); background: none; border: 0; padding: 0; margin-top: 8px; cursor: pointer; text-decoration: underline; }
+    .link-button:hover { color: var(--link-hover); }
+
+    /* the clicked gene's row: a ring, so it reads as chosen (not colour alone) */
+    svg.gene-bars .gene-row { cursor: pointer; }
+    svg.gene-bars .gene-row.selected .row-hit { fill: var(--surface-2); stroke: var(--ink-3); stroke-width: 1; }
+    svg.gene-bars .gene-row.selected .gene-name { font-weight: 600; }
+
+
+    /* ═════════════════════════════════════════════════════════════
+       5. The gene panel (js/gene-panel.js)
+       ═════════════════════════════════════════════════════════════ */
+    .gene-panel {
+      margin-top: 18px; padding: 12px 14px; scroll-margin-top: 12px;
+      background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; font-size: 13px;
+    }
+    .gene-panel .panel-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+    .gene-panel h3 { margin: 0; font-size: 18px; color: var(--ink); }
+    .gene-panel .panel-close { font-size: 18px; line-height: 1; color: var(--ink-2); background: none; border: 0; cursor: pointer; }
+    .gene-panel .panel-close:hover { color: var(--ink); }
+    .gene-panel .panel-sub { margin: 4px 0 10px; color: var(--ink-2); }
+    .gene-panel .panel-key { font-size: 12px; margin: 8px 0 0; }
+    .muted { color: var(--ink-3); }
+
+    table.gene-subjects { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    table.gene-subjects th, table.gene-subjects td { padding: 4px 14px 4px 0; text-align: left; vertical-align: top; font-weight: 400; }
+    table.gene-subjects thead th { color: var(--ink-2); font-size: 12px; border-bottom: 1px solid var(--rule); }
+    table.gene-subjects thead th[title] { text-decoration: underline dotted; cursor: help; }
+    table.gene-subjects tr.first > * { border-top: 1px solid var(--rule); }
+    table.gene-subjects tbody tr:first-child > * { border-top: 0; }
+    table.gene-subjects .subject { font-weight: 600; white-space: nowrap; }
+    table.gene-subjects .status, table.gene-subjects .place { white-space: nowrap; }
+    table.gene-subjects .mutation { cursor: help; }
+
+    /* CCF: a small bar per sample, in the mutation's colour */
+    .ccf-line { display: grid; grid-template-columns: max-content 80px 3em; gap: 8px; align-items: center; }
+    .ccf-line.outside { opacity: 0.4; }
+    .ccf-sample { color: var(--ink-2); font-size: 12px; }
+    .ccf-bar { height: 8px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+    .ccf-fill { display: block; height: 100%; background: var(--st); }
+    .ccf-value { text-align: right; }
+    .gene-subjects .subject .link-button { font-weight: 600; margin-top: 0; }
+
+    /* ═══════════════════════════════════════════════════════════
+       6. Clonal evolution: one subject over time (js/subject-view.js)
+       ═══════════════════════════════════════════════════════════ */
+    /* one colour per clone, in tree order: the site's six --mut-N */
+    .clone-0 { --clone: var(--mut-1); }
+    .clone-1 { --clone: var(--mut-2); }
+    .clone-2 { --clone: var(--mut-3); }
+    .clone-3 { --clone: var(--mut-4); }
+    .clone-4 { --clone: var(--mut-5); }
+    .clone-5 { --clone: var(--mut-6); }
+    .lighter { --clone-mix: 55%; }
+
+    #subject-picker { font: inherit; max-width: 100%; }
+    .subject-view { display: flex; align-items: flex-start; gap: 12px; min-height: 300px; }
+    .subject-view svg { display: block; overflow: visible; }
+
+    /* the tree */
+    .clone-tree .links path { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
+    .clone-tree .root-node { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.5; }
+    .clone-tree .clone-node { cursor: pointer; outline: none; }
+    .clone-tree .clone-node circle {
+      fill: color-mix(in srgb, var(--clone) var(--clone-mix, 100%), var(--surface));
+      stroke: var(--surface); stroke-width: 2;
+    }
+    .clone-tree .node-label { font-size: 13px; fill: var(--ink); }
+    .clone-tree .clone-id { font-weight: 600; }
+    .clone-tree .clone-genes { font-style: italic; fill: var(--ink-2); }
+    .clone-tree .muted { fill: var(--ink-3); }
+
+    /* the fish */
+    .fish .fish-bg { fill: var(--surface-2); }
+    .fish .band {
+      fill: color-mix(in srgb, var(--clone) var(--clone-mix, 85%), var(--surface));
+      stroke: var(--surface); stroke-width: 0.75;
+      transition: opacity var(--fade);
+    }
+    .fish .sample-ticks line { stroke: var(--ink); stroke-opacity: 0.35; stroke-dasharray: 2 3; }
+    .fish .tick-day { font-size: 12px; fill: var(--ink-2); }
+    .fish .tick-sample { font-size: 11px; fill: var(--ink-3); }
+
+    /* hover a clone: the rest fade. Everything that picks out a clone
+       eases over --fade, so a hover or a lock never snaps */
+    .subject-view, .ccf-scatter { --fade: 220ms ease; }
+    .clone-tree .clone-node, .clone-tree .links path { transition: opacity var(--fade); }
+    .clone-tree .clone-node circle, .clone-tree .root-node {
+      transition: stroke var(--fade), stroke-width var(--fade);
+    }
+    .clone-tree .root-hit .node-label { transition: fill var(--fade); }
+    .ccf-scatter .gene-dots g { transition: opacity var(--fade); }
+    @media (prefers-reduced-motion: reduce) {
+      .subject-view, .ccf-scatter { --fade: 0ms; }
+    }
+    .subject-view.has-focus [data-clone]:not(.focused) { opacity: 0.3; }
+    .subject-view .clone-node.focused circle { stroke: var(--ink); }
+
+    /* click a clone to lock it: a thick dark ring; root unlocks */
+    .fish .band { cursor: pointer; }
+    .clone-tree .root-hit { cursor: pointer; outline: none; }
+    .clone-tree .root-target { fill: transparent; }
+    .clone-tree .root-hit:hover .root-node,
+    .clone-tree .root-hit:focus-visible .root-node { stroke: var(--ink); stroke-width: 2.5; }
+    .subject-view.has-lock .root-hit .node-label { fill: var(--ink); text-decoration: underline; }
+    .subject-view .clone-node.locked circle { stroke: var(--ink); stroke-width: 3.5; }
+    .clone-tree .clone-node:focus-visible circle { stroke: var(--ink); stroke-dasharray: 2 2; }
+    .swatch[class*="clone-"] { background: var(--clone); }
+    .readout-locked { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ink-3); }
+    #subject-readout table td.num, #subject-readout table th.num { text-align: right; }
+    #subject-readout table.clone-samples thead th { font-size: 11px; color: var(--ink-3); font-weight: 400; text-align: left; }
+    #subject-readout table.clone-samples tr.not-placed { opacity: 0.6; }
+
+    /* ═══════════════════════════════════════════════════════════
+       7. Every mutation's CCF (js/ccf-scatter.js)
+       ═══════════════════════════════════════════════════════════ */
+    .help-button.inline { position: static; }
+    /* the height is set by ccf-scatter.js: square for two samples */
+    .ccf-scatter { position: relative; min-height: 120px; }
+    .ccf-scatter canvas, .ccf-scatter svg { position: absolute; top: 0; left: 0; }
+    .ccf-scatter .axis text { fill: var(--ink-2); font-size: 11px; }
+    .ccf-scatter .axis path, .ccf-scatter .axis line { stroke: var(--rule); }
+    .ccf-scatter .axis-label { fill: var(--ink-2); font-size: 12px; }
+    .ccf-scatter .diagonal { stroke: var(--ink-3); stroke-dasharray: 4 4; }
+    .ccf-scatter .gene-dots circle { fill: var(--clone); stroke: var(--surface); stroke-width: 1.5; }
+    .ccf-scatter .gene-dots circle.outlier { fill: none; stroke: var(--ink-3); }
+    .ccf-scatter .gene-dots text { font-size: 11px; font-style: italic; fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+    .ccf-scatter svg.has-focus .gene-dots g:not(.focused) { opacity: 0.15; }
+    .ccf-scatter .hover-ring { fill: none; stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+    .ccf-scatter .hover-catcher { fill: transparent; cursor: crosshair; }
+    /* drag-to-zoom: the box being drawn, and the way back out */
+    .ccf-scatter .zoom-box { fill: var(--ink); fill-opacity: 0.06; stroke: var(--ink-2); stroke-dasharray: 3 3; pointer-events: none; }
+    .ccf-scatter .zoom-reset {
+      position: absolute; top: 4px; left: 66px; z-index: 1;
+      font: inherit; font-size: 12px; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--rule); border-radius: 6px; padding: 2px 8px; cursor: pointer;
+    }
+    .ccf-scatter .zoom-reset:hover { border-color: var(--ink-3); }
+    .ccf-scatter .zoom-reset[hidden] { display: none; }
+    /* ── the plot and its clone panel, side by side ─────────────── */
+    .scatter-row { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    .scatter-row #scatter-view { flex: 0 1 680px; min-width: 280px; }
+    .clone-panel { flex: 1 1 300px; min-width: 260px; max-width: 520px; }
+    /* the hovered dot's line: three lines tall, always, so the table never moves */
+    .scatter-caption { min-height: 4.2em; margin: 0 0 10px; font-size: 13px; }
+
+    .clone-summary { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .clone-summary th { font-size: 11px; font-weight: 400; color: var(--ink-3); text-align: left; padding: 0 8px 4px 0; }
+    .clone-summary td { padding: 5px 8px 5px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+    .clone-summary .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .clone-summary .mid { display: block; font-weight: 600; }
+    .clone-summary .iqr { display: block; font-size: 11px; color: var(--ink-3); }
+    .clone-summary .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-top: 3px; }
+    .clone-summary .swatch.hollow { border: 1.5px solid var(--ink-3); background: none; }
+    .clone-summary .clone-row { cursor: pointer; outline: none; transition: opacity var(--fade, 220ms ease); }
+    .clone-summary .clone-row:hover, .clone-summary .clone-row:focus-visible { background: var(--surface-2); }
+    .clone-summary.has-focus tbody tr:not(.focused) { opacity: 0.4; }
+    .clone-summary tr.locked td:nth-child(2) { font-weight: 600; }
+    .clone-summary tr.locked .swatch { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ink); }
+    .clone-panel { --fade: 220ms ease; }
+    @media (prefers-reduced-motion: reduce) { .clone-panel { --fade: 0ms; } }
+  </style>
+</head>
+<body class="app">
+
+<!-- ── The sidebar, shared by every page ── -->
+<nav id="app-nav" class="app-nav" aria-label="GenVisNX"></nav>
+
+<main>
+  <header class="page-head">
+    <h1>Clonal architecture</h1>
+    <p class="subtitle">
+      <span id="source">Loading…</span>
+      <span class="badge">PyClone-VI + PhyClone</span>
+    </p>
+  </header>
+
+  <!-- ── "Filtered view" and the pinned filters, as on every page ─ -->
+  <div id="cohort-banner" hidden></div>
+  <div id="filter-strip" hidden></div>
+
+  <!-- ══ Clonal vs subclonal, gene by gene ══ -->
+  <section class="page-section" aria-labelledby="genes-title">
+  <header class="section-head">
+    <h2 id="genes-title">Early or late? Clonal vs subclonal, gene by gene</h2>
+  </header>
+
+  <!-- ── Controls (all kept in the address: sort=, min=, top=) ── -->
+  <div class="controls">
+    <span class="sort" id="sort" role="group" aria-label="Order the genes"></span>
+    <label title="Leave out genes mutated in fewer subjects than this">
+      In ≥ <input id="min" type="number" min="1" step="1" aria-label="Fewest subjects a gene must be mutated in"> subjects
+    </label>
+    <label title="At most this many genes, from the top of the order">
+      Show <input id="top" type="number" min="1" step="1" aria-label="Most genes to show"> genes
+    </label>
+    <div id="legend" class="legend" aria-label="What the colours mean"></div>
+  </div>
+
+  <p id="headline" class="headline">Loading…</p>
+
+  <!-- ── the bars | the hovered gene's numbers ─ -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-clonal" aria-label="How to read the clonal plot">?</button>
+      <div id="chart" role="img"
+           aria-label="One bar per gene: subjects whose mutation in it is clonal to the right of the middle line, subclonal to the left"></div>
+    </div>
+    <aside id="readout" class="readout" aria-live="polite"></aside>
+  </div>
+  <p id="note" class="note"></p>
+
+  <!-- ── a clicked gene's subjects (js/gene-panel.js) ── -->
+  <section id="gene-panel" class="gene-panel" hidden aria-live="polite" aria-label="The clicked gene's subjects"></section>
+  </section>
+
+  <!-- ══ Clonal evolution: one subject's tree + fish plot (js/subject-section.js) ══ -->
+  <section id="subject-section" class="page-section" aria-labelledby="subject-title">
+  <header class="section-head">
+    <h2 id="subject-title">Clonal evolution</h2>
+  </header>
+
+  <div class="controls">
+    <label>Subject <select id="subject-picker" aria-label="Choose a subject"></select></label>
+  </div>
+
+  <p id="subject-headline" class="headline">Loading…</p>
+
+  <!-- ── the tree and fish | the hovered clone ─ -->
+  <div class="viz">
+    <div class="viz-main">
+      <button type="button" class="help-button" popovertarget="help-fish" aria-label="How to read the fish plot">?</button>
+      <div id="subject-view" class="subject-view" role="img"
+           aria-label="The subject's PhyClone tree, and a fish plot of each clone's CCF over time"></div>
+    </div>
+    <aside id="subject-readout" class="readout" aria-live="polite"></aside>
+  </div>
+  <p id="subject-note" class="note"></p>
+  </section>
+
+  <!-- ══ Every mutation's CCF, for the subject chosen above (js/ccf-scatter.js) ══
+       Its own section, so nothing above it changes size while you hover
+       the dots (the readout above answers the tree and fish only). -->
+  <section id="scatter-section" class="page-section" aria-labelledby="scatter-title">
+  <header class="section-head">
+    <h2 id="scatter-title">Every mutation: does each clone hold together?</h2>
+  </header>
+  <p id="scatter-subject" class="headline"></p>
+  <div class="controls">
+    <label>Across <select id="scatter-x" aria-label="The sample across the scatter"></select></label>
+    <label>Up <select id="scatter-y" aria-label="The sample up the scatter"></select></label>
+    <button type="button" class="help-button inline" popovertarget="help-scatter" aria-label="How to read the scatter">?</button>
+  </div>
+  <!-- the plot, and beside it each clone in numbers (js/clone-panel.js);
+       the panel drops under the plot on a narrow screen -->
+  <div class="scatter-row">
+    <div id="scatter-view" role="img"
+         aria-label="One dot per mutation: its CCF in one sample against another, coloured by clone"></div>
+    <div id="scatter-panel" aria-label="Each clone's CCFs in the two samples"></div>
+  </div>
+  <p id="scatter-note" class="note"></p>
+  </section>
+
+  <!-- ══ Help: opened by the "?" (shared/help.css). Plain HTML, so the
+         words are easy to edit. ══ -->
+  <div id="help-clonal" class="help" popover>
+    <button type="button" class="close" popovertarget="help-clonal" popovertargetaction="hide">Close (Esc)</button>
+    <h2>Clonal vs subclonal</h2>
+    <p>For each gene: in how many subjects was it hit <b>early</b>, in the clone every cancer cell came
+      from, and in how many <b>later</b>, in a clone that only some cells have?</p>
+
+    <h3>Reading it</h3>
+    <ul>
+      <li><b>To the right of the line: clonal.</b> The mutation is in the founding clone of the
+        subject's PhyClone tree.</li>
+      <li><b>Lighter blue: one of several founders.</b> PhyClone found two or more separate lineages
+        in that subject, so no clone is in every cancer cell. The mutation is in one of them.</li>
+      <li><b>To the left: subclonal.</b> The mutation is in a clone further down the tree.</li>
+      <li><b>Grey, far left: outlier or lost.</b> PhyClone couldn't place it in the tree (its clone
+        -1).</li>
+      <li><b>The number on the right:</b> subjects with a mutation in the gene.</li>
+    </ul>
+
+    <h3>How subjects are counted</h3>
+    <ul>
+      <li><b>Once per gene.</b> A subject with two mutations in a gene counts once, by its earliest:
+        clonal, then one of several founders, then subclonal, then outlier.</li>
+      <li><b>The tree belongs to the subject.</b> PhyClone was run on all of a subject's samples
+        together. With a cohort filter on, a subject is in if <b>any</b> of its samples is, and its tree
+        is still the one built from all of them.</li>
+      <li>Clonal or not comes from the <b>tree</b>, never from a cut-off on cellular prevalence.</li>
+    </ul>
+
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Hover</b> a gene for its numbers, to the right.</li>
+      <li><b>Click</b> a gene to list its subjects under the plot: each mutation, where its clone sits in
+        the tree (founder → … → its clone), and its CCF in each of the subject's samples. Click it again,
+        or press <b>Esc</b>, to let go. Samples outside the current cohort are greyed out.</li>
+      <li><b>Most subjects / Most often clonal</b> changes the order.</li>
+      <li><b>In ≥ N subjects</b> hides rare genes, whose share can be 100% from a single subject.
+        <b>Show N genes</b> keeps the top of the order. Type a number and press Enter.</li>
+    </ul>
+
+    <h3>What isn't drawn</h3>
+    <p class="note">Only protein-changing mutations have a gene here (from the mutation pages' data).
+      The others still shaped each tree, but aren't on a bar. The note under the plot says how many.</p>
+  </div>
+
+  <div id="help-scatter" class="help" popover>
+    <button type="button" class="close" popovertarget="help-scatter" popovertargetaction="hide">Close (Esc)</button>
+    <h2>Reading the scatter</h2>
+    <ul>
+      <li><b>One dot per mutation</b>, coloured by its PhyClone clone. Its place is its <b>own</b> CCF in
+        two samples, worked out from its reads and copy number (PyClone-VI's input), not the clone's.</li>
+      <li><b>A tight cloud</b>: the clone's mutations agree, a solid clone. <b>A smear, or two clouds in one
+        colour</b>: PhyClone may have merged two clones.</li>
+      <li><b>Near the dashed line</b>: the same in both samples. <b>Near an axis</b>: present in one sample,
+        (nearly) gone in the other.</li>
+      <li><b>Big dots with names</b> have a gene (protein-changing). <b>Hollow squares</b> are outliers
+        PhyClone couldn't place.</li>
+      <li>Both axes are continuous: each dot sits at its own CCF, to 0.01%. Lines of dots at low CCF are
+        real: with few reads, a mutation's share can only take a few values (1 read of 60, 2 of 60…).</li>
+      <li>With one sample, each clone is a strip, CCF across.</li>
+    </ul>
+    <h3>Using it</h3>
+    <ul>
+      <li><b>Across / Up</b> choose the two samples (first and last by default).</li>
+      <li><b>Hover a dot</b> for its mutation; its clone lights up in the tree and fish. Hover a clone up
+        there to pick out its dots, or <b>click</b> it to lock them (hover then finds only its dots).
+        Click <b>root</b> in the tree to show every clone again.</li>
+      <li><b>Drag a box</b> across the plot to zoom into it (drag again to zoom further).
+        <b>Double-click</b>, or press <b>Reset zoom</b>, to see all of it.</li>
+    </ul>
+    <p class="note">Purity is taken as 1 unless the input file has tumour_content, so CCFs may read low in
+      samples with many normal cells; within a sample, clones still separate.</p>
+  </div>
+
+  <div id="help-fish" class="help" popover>
+    <button type="button" class="close" popovertarget="help-fish" popovertargetaction="hide">Close (Esc)</button>
+    <h2>Reading the fish plot</h2>
+    <ul>
+      <li><b>Left: the tree.</b> PhyClone's clones, each under the clone it came from, labelled with
+        its protein-changing genes. Colours match the fish.</li>
+      <li><b>Right: the fish.</b> Time runs left to right, with a dashed line at each sample's
+        <b>day</b> (from <code>cohort.csv</code>). Each band's height is the clone's <b>CCF</b> (PhyClone's).</li>
+      <li><b>A share of what?</b> If PyClone-VI was given purity (<code>tumour_content</code>), the CCF is a
+        share of <b>cancer cells</b>, and the founding clone fills nearly the whole height. If not, it took
+        purity as 1, so the CCF is a share of <b>all cells sampled</b>, normal ones included. Then the
+        founder's height roughly follows how much of each sample is tumour: it drops when the cancer
+        shrinks. The note under the plot says which applies to the chosen subject.</li>
+      <li><b>A clone inside another</b> came from it: its cells carry all of its parent's mutations too.</li>
+      <li><b>The point on the left</b> is where the fish starts: it isn't a sample, and it doesn't mean
+        the cancer started then.</li>
+      <li><b>Between samples</b> the shape is a smooth guess that never goes past the measured values.
+        Only the dashed lines are measurements.</li>
+      <li><b>A band that pinches to nothing</b> is a clone PhyClone put at (or near) 0 in that sample.</li>
+    </ul>
+    <h3>Using it</h3>
+    <ul>
+      <li>Choose a subject in the list (most samples first), or click a subject's name in a gene's list above.</li>
+      <li><b>Hover</b> a clone, in the tree or the fish, for its CCF in each sample and its mutations.</li>
+      <li><b>Click</b> a clone, in the tree or the fish, to <b>lock</b> it: it stays picked out here and in the
+        scatter below, through new samples and zooms. Click <b>root</b> (or the clone again) to unlock.</li>
+    </ul>
+    <h3>What isn't drawn</h3>
+    <p class="note">Mutations PhyClone couldn't place (clone −1). Normal cells aren't a band of their own:
+      with purity given they're left out; without it they're the space above and below the founder. The
+      note under the plot says what else was left out for the chosen subject.</p>
+  </div>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Made-up CNVkit cohort. D has no file, and E (in cohort.csv) has no row.
+sample_id,caller,file
+A,cnvkit,A.call.cns
+B,cnvkit,b_renamed.call.cns
+C,cnvkit,C.call.cns
+D,cnvkit,

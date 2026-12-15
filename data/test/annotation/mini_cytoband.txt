@@ -1,0 +1,4 @@
+chr7	0	1000	p22.3	gneg
+chr7	1000	2500	p22.2	gpos25
+chr1	0	500	p36.33	gneg
+chrUn_KI270302v1	0	10		gneg

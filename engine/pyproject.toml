@@ -1,0 +1,52 @@
+# ─────────────────────────────────────────────────────────────────
+# pyproject.toml: the Python equivalent of an R package DESCRIPTION file.
+# It names the package, its dependencies, and the command-line tool.
+# `uv sync` reads this and builds the .venv folder.
+# ─────────────────────────────────────────────────────────────────
+
+[project]
+name = "genvisnx"
+version = "0.1.0"
+description = "GenVisNX engine: VCF to Parquet to genomic summaries"
+requires-python = ">=3.12"
+dependencies = [
+    "polars>=1.30",   # data frames (your data.table)
+    "cyvcf2>=0.31",   # VCF reader (wraps htslib)
+]
+
+# After step 1.9 you can run:  uv run genvisnx path/to/file.vcf.gz data/processed
+[project.scripts]
+genvisnx = "genvisnx.cli:main"
+
+# Join a sample sheet with module manifests → cohort.json (for the home page)
+#   uv run genvisnx-cohort cohort.csv --module cn=manifest.csv -o cohort.json
+genvisnx-cohort = "genvisnx.cohort:main"
+
+# CNVkit call.cns files → the Copy number page's data
+#   uv run genvisnx-cn cohort.csv cn-manifest.csv --name "My cohort" -o ../web/data/study/cn
+genvisnx-cn = "genvisnx.cn_bundle:main"
+
+# VEP-annotated VCFs (whole genome or exome) → the mutation pages' data
+#   uv run genvisnx-mut mut-manifest.csv -o ../web/data/study/mut
+genvisnx-mut = "genvisnx.mut_bundle:main"
+
+# One SV VCF per sample (DRAGEN or Manta) → the Structural variants page's data
+#   uv run genvisnx-sv sv-manifest.csv -o ../web/data/study/sv.json
+genvisnx-sv = "genvisnx.sv_bundle:main"
+
+# One PyClone-VI + PhyClone folder per subject → the clonal page's data
+#   uv run genvisnx-clonal cohort.csv clonal-manifest.csv --mut ../web/data/study/mut -o ../web/data/study/clonal
+genvisnx-clonal = "genvisnx.clonal_bundle:main"
+
+# Packages only needed while developing (like Suggests: in R)
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

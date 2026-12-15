@@ -1,0 +1,4 @@
+mutation_id	clone_id	cluster_id	sample_id	ccf	clonal_prev
+chr2:25234373:C:T	0	0	S2_base	0.7	0.4
+chr4:105269680:G:A	1	1	S2_base	0.3	0.3
+chr20:32434638:A:G	2	2	S2_base	0.25	0.25

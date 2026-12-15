@@ -1,0 +1,151 @@
+/* ═════════════════════════════════════════════════════════════════
+   mutation.css · Styles the two mutation pages share
+     mutation/           Oncoprint
+     mutation-network/   Mutation network
+   Both end in the same lollipop plot, so its styles live here.
+   ═════════════════════════════════════════════════════════════════ */
+
+/* ═════════════════════════════════════════════════════════════
+   1. Mutation-class colours
+      --mut-1 … --mut-6 (light and dark) live with the app's
+      other colours in shared/scss/_variables.scss and _mixins.scss,
+      so the light / dark switch reaches them. Here: which class
+      uses which slot.
+   ═════════════════════════════════════════════════════════════ */
+/* one rule per class: used by the plot's rects AND the legend's swatches */
+.mut-missense   { fill: var(--mut-1); background: var(--mut-1); }
+.mut-frameshift { fill: var(--mut-2); background: var(--mut-2); }
+.mut-nonsense   { fill: var(--mut-3); background: var(--mut-3); }
+.mut-splice     { fill: var(--mut-4); background: var(--mut-4); }
+.mut-inframe    { fill: var(--mut-5); background: var(--mut-5); }
+.mut-startstop  { fill: var(--mut-6); background: var(--mut-6); }
+
+/* not protein-changing (the lollipop plot's lower half): one quiet ink */
+.nc             { fill: var(--ink-3); background: var(--ink-3); }
+
+
+/* ═════════════════════════════════════════════════════════════
+   2. Plot pieces: hover targets, axes, the tooltip
+   ═════════════════════════════════════════════════════════════ */
+/* hover targets are invisible but catch the pointer */
+.hit { fill: transparent; }
+.grid line { stroke: var(--rule); }
+.axis text { fill: var(--ink-3); font-size: 11px; }
+.axis .domain { display: none; }                  /* gridlines do the job of axis lines */
+.panel-title { fill: var(--ink-2); font-size: 12px; }
+
+/* ── The tooltip ──────────────────────────────────────────── */
+.tooltip {
+  position: absolute; z-index: 2; pointer-events: none;
+  max-width: 280px; padding: 6px 9px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  font-size: 13px; line-height: 1.5;
+}
+
+
+/* ═════════════════════════════════════════════════════════════
+   3. The lollipop plot (js/lollipop-plot.js) and its side panel
+   ═════════════════════════════════════════════════════════════ */
+#gene-form { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--ink-2); }
+#gene {
+  font: inherit; font-style: italic; color: var(--ink); width: 9em;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 4px 8px;
+}
+#gene:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* the scale switch: two buttons, the pressed one filled */
+.toggle { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.toggle button {
+  font: inherit; font-size: 13px; color: var(--ink-2); background: var(--surface);
+  border: 0; padding: 4px 10px; cursor: pointer;
+}
+.toggle button + button { border-left: 1px solid var(--rule); }
+.toggle button[aria-pressed="true"] { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.toggle button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.swatch.round { border-radius: 50%; }
+
+/* plot on the left, panel on the right; stacked on a narrow screen */
+.lollipop-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .lollipop-body { grid-template-columns: 1fr; } }
+
+#lollipop { position: relative; width: 100%; user-select: none; }
+svg.lollipop { display: block; font-size: 12px; overflow: visible; }
+svg.lollipop .grid line { stroke: var(--rule); }
+svg.lollipop .gene-line line { stroke: var(--ink-3); stroke-width: 1.5; }
+svg.lollipop .gene-line line.flank { stroke-dasharray: 3 3; }
+svg.lollipop .chevrons path { fill: none; stroke: var(--ink-3); stroke-width: 1.2; }
+svg.lollipop .exon.cds { fill: var(--ink-2); }
+svg.lollipop .exon.utr { fill: var(--ink-3); }
+svg.lollipop .sticks line { stroke: var(--ink-3); stroke-width: 1; }
+svg.lollipop .heads circle { stroke: var(--surface); stroke-width: 1.5; }   /* a ring where heads overlap */
+svg.lollipop .site-labels text { fill: var(--ink); font-size: 11px; font-weight: 600; }
+svg.lollipop .exon-number, svg.lollipop .coord, svg.lollipop .end-label { fill: var(--ink-3); font-size: 11px; }
+svg.lollipop .hit { fill: transparent; cursor: pointer; }
+svg.lollipop .hit:focus-visible { outline: none; stroke: var(--focus); stroke-width: 2; }
+svg.lollipop .ring { fill: none; stroke: var(--ink); stroke-width: 2; }
+
+/* zooming: drag across the plot, or move the box on the gene below it */
+svg.lollipop .brush .overlay { cursor: crosshair; }
+svg.lollipop .brush .selection { fill: var(--ink); fill-opacity: 0.12; stroke: var(--ink); stroke-width: 1.5; }
+svg.lollipop-overview { margin-top: 6px; }
+svg.lollipop-overview .ticks line { stroke: var(--ink-3); stroke-opacity: 0.6; }
+.reset-zoom {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-radius: 6px; padding: 4px 10px; cursor: pointer;
+}
+.reset-zoom:hover { border-color: var(--ink-3); }
+
+/* "Use these samples": the one thing here that changes the cohort, so it's
+   drawn firmer than the other buttons (as on the Copy number page) */
+.use-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 10px; font-size: 14px; color: var(--ink-2); }
+.use-row[hidden] { display: none; }
+.use-samples {
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--ink); border-radius: 6px; padding: 3px 10px; cursor: pointer;
+}
+.use-samples:hover:enabled { background: var(--surface-2); }
+.use-samples:disabled { border-color: var(--rule); font-weight: 400; color: var(--ink-2); cursor: default; }
+
+/* ── the lollipop legend: each class is a switch ──────────────
+   on  = the coloured dot, ink text
+   off = a hollow dot, faint struck-through text  (shape, not colour alone) */
+.class-switch {
+  font: inherit; color: var(--ink-2); background: none; border: 1px solid transparent;
+  border-radius: 999px; padding: 1px 8px; cursor: pointer;
+}
+.class-switch:hover { border-color: var(--rule); }
+.class-switch[aria-pressed="false"] { color: var(--ink-3); text-decoration: line-through; }
+.class-switch[aria-pressed="false"] .swatch { background: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
+
+/* ── the side panel ───────────────────────────────────────── */
+.site-panel {
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 8px;
+  padding: 12px 14px; font-size: 13px; max-height: 520px; overflow-y: auto;
+}
+.site-panel .panel-hint { color: var(--ink-2); margin: 0; }
+.panel-head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.panel-head h3 { margin: 0; font-size: 18px; color: var(--ink); }
+.panel-close {
+  font-size: 18px; line-height: 1; color: var(--ink-2); background: none; border: 0;
+  cursor: pointer; padding: 0 2px;
+}
+.panel-close:hover { color: var(--ink); }
+.panel-sub { margin: 2px 0; }
+.panel-count { margin: 6px 0 10px; }
+.panel-allele { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 8px; }
+.panel-allele h4, .panel-samples-head { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+.panel-allele .allele { font-family: ui-monospace, Menlo, monospace; }
+.panel-fields { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
+.panel-fields dt { color: var(--ink-2); }
+.panel-fields dd { margin: 0; overflow-wrap: anywhere; }
+.panel-samples-head { border-top: 1px solid var(--rule); padding-top: 8px; margin-top: 10px; }
+.panel-samples-head .muted { margin-left: 8px; font-weight: 400; }
+.panel-samples { list-style: none; margin: 0; padding: 0; }
+.panel-samples li {
+  display: grid; grid-template-columns: 4.5em 50px 2.6em 1fr; gap: 6px; align-items: center;
+  padding: 2px 0; font-variant-numeric: tabular-nums;
+}
+.vaf-bar { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.vaf-bar span { display: block; height: 100%; background: var(--ink-3); border-radius: 3px; }
+.sample-notes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

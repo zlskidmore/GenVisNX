@@ -1,0 +1,46 @@
+/*! ═════════════════════════════════════════════════════════════════
+    app.css · What every GenVisNX page shares
+
+    GENERATED FILE: do not edit app.css by hand.
+    Edit the Sass in web/shared/scss/, then rebuild from the repo root:
+
+      sass --no-source-map --silence-deprecation=import web/shared/scss/app.scss web/shared/app.css
+
+    Each page keeps its OWN styles for its own content (in its
+    index.html). Only what must look the same everywhere lives here.
+    Load this file BEFORE the page's own <style>, so a page can
+    override anything here if it needs to.
+    ═════════════════════════════════════════════════════════════════ */
+
+// ---------------------------------------------
+// The same file layout as the website's assets/css/main.scss, so one
+// mental map works for both. A file whose name starts with "_" is a
+// "partial": Sass only reads it when it is imported here, and never
+// turns it into a .css file of its own.
+//
+// Order matters: variables and mixins first (they make no CSS by
+// themselves), then the theme (the colour tokens), then the rules
+// that use those tokens.
+//
+// About --silence-deprecation=import: newer Sass prefers `@use` over
+// `@import`. `@import` still works in Sass 1.x and matches the
+// website, so we keep it and hush the warning.
+// ---------------------------------------------
+
+// Variables (the palette, copied from the website)
+@import 'variables';
+
+// Mixins for dual theme (which palette colour fills which role)
+@import 'mixins';
+
+// light/dark theme switching (writes the colour tokens)
+@import 'theme';
+
+// basic typography
+@import 'typography';
+
+// basic layout
+@import 'layout';
+
+// components
+@import 'components';

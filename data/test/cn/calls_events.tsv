@@ -1,0 +1,10 @@
+# Synthetic, 1-based closed coordinates, R-style column names.
+# A and B are the worked example: A gain [10,40), B gain [25,50) once converted.
+Sample	Chromosome	Start	End	Event	Filter
+A	1	11	40	Gain	PASS
+B	chr1	26	50	Amplification	PASS
+A	1	30	35	gain	PASS
+C	7	1001	5000	Deep Deletion	PASS
+C	chr7	6001	9000	loss	lowQual
+F	chrUn_gl000220	1	100	loss	PASS
+B	X	1	1000	CN-LOH	PASS
